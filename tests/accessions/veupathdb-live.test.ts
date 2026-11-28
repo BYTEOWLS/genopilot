@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import {existsSync} from 'node:fs';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname, join, resolve} from 'node:path';
 import {spawn} from 'node:child_process';
-import test from 'node:test';
-import {artifactFiles, fileKinds, type FileKind} from '../../src/accessions/provider.js';
+import {artifactFiles, fileKinds, type FileKind} from '../../src/accessions/provider/artifacts.js';
 import {veupathdbProvider} from '../../src/accessions/provider/veupathdb/index.js';
 import {resolveGenomeCache} from '../../src/accessions/cache.js';
 import {resolveToolingPaths} from '../../src/tooling/paths.js';

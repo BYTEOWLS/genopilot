@@ -1,16 +1,18 @@
 import React, {useEffect, useState} from 'react';
 import {Box, Text, useInput, useWindowSize} from 'ink';
 import {Alert} from '@inkjs/ui';
-import {genomeSelection, selectedGenome} from '../../accessions/selection.js';
-import {sameReference} from '../../accessions/provider.js';
-import {accessionSources} from '../../accessions/registry.js';
 import {
+  genomeSelection,
+  selectedGenome,
+  sameReference,
+  accessionSources,
   accessionDisplayName,
   accessionFactsSummary,
   recordedCacheState,
   type AccessionEntry,
-} from '../../accessions/catalog.js';
-import {readCatalogedAccessions, type AccessionCatalogReader} from '../../accessions/store.js';
+  readCatalogedAccessions,
+  type AccessionCatalogReader,
+} from '../../accessions/api.js';
 import {sanitizeTerminalText} from '../sanitize.js';
 import {mutedColor} from '../theme.js';
 import {Page} from './page.js';
@@ -291,7 +293,7 @@ export function AccessionPicker({
             return <Text color={selected ? 'cyan' : undefined} wrap="truncate">
               {selected ? '› ' : '  '}{conflict ? '⚠ ' : ''}{sanitizeTerminalText(accessionDisplayName(entry))}
               {entry.name ? <Text color={mutedColor}> ({entry.id})</Text> : null}
-              {' · '}{sanitizeTerminalText(accessionSources.get(entry.source).label)}{' · '}
+              {' · '}{sanitizeTerminalText(accessionSources.getProvider(entry.source).label)}{' · '}
               <Text color={conflict ? 'yellow' : undefined}>{cacheLabel(entry)}</Text>
               {' · '}{sanitizeTerminalText(accessionFactsSummary(entry))}
             </Text>;

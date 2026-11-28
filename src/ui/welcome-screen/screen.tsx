@@ -2,36 +2,25 @@ import React, {useCallback, useEffect, useState} from 'react';
 import {Alert} from '@inkjs/ui';
 import {Box, Text, useApp, useInput, useWindowSize} from 'ink';
 import type {BuildInfo} from '../../build-info.js';
-import type {ToolingStatus} from '../../tooling/check.js';
-import {checkTooling} from '../../tooling/check.js';
-import {
-  installTooling,
-  type InstallationProgress,
-  type InstallationResult,
-} from '../../tooling/installer.js';
+import {type ToolingStatus, checkTooling} from '../../tooling/check.js';
+import {installTooling, type InstallationProgress, type InstallationResult} from '../../tooling/installer.js';
 import {CommandMenu} from './commands/menu.js';
-import {
-  moveCommandSelection,
-  welcomeCommands,
-  type CommandDefinition,
-  type WelcomeCommandId,
-} from './commands/definitions.js';
+import {moveCommandSelection, welcomeCommands, type CommandDefinition, type WelcomeCommandId} from './commands/definitions.js';
 import {sanitizeTerminalText} from '../sanitize.js';
 import {NewRunScreen} from '../new-run-screen/screen.js';
 import {genoPilotDetails} from '../../workflows/configuration-validation.js';
 import {AccessionsScreen} from '../accessions-screen/screen.js';
-import {accessionSources} from '../../accessions/registry.js';
-import type {GenomeProviderRegistry} from '../../accessions/provider.js';
-import {providerSettings, type ProviderSettings} from '../../tooling/provider-settings.js';
-
-import {loadAccessionCatalog, updateAccessionCatalog} from '../../accessions/store.js';
-import type {AccessionCatalogLoader, AccessionCatalogUpdater} from '../../accessions/registration.js';
-import type {CacheScanner} from '../../accessions/cache-discovery.js';
 import {
-  IsolatesScreen,
-  type IsolateCatalogLoader,
-  type IsolateCatalogUpdater,
-} from '../isolates-screen/screen.js';
+  accessionSources,
+  type GenomeProviderRegistry,
+  loadAccessionCatalog,
+  updateAccessionCatalog,
+  type AccessionCatalogLoader,
+  type AccessionCatalogUpdater,
+  type CacheScanner,
+} from '../../accessions/api.js';
+import {providerSettings, type ProviderSettings} from '../../tooling/provider-settings.js';
+import {IsolatesScreen, type IsolateCatalogLoader, type IsolateCatalogUpdater} from '../isolates-screen/screen.js';
 import {loadIsolateCatalog, updateIsolateCatalog} from '../../isolates/store.js';
 import {checkReadPairs, type ReadPairsChecker} from '../../isolates/reads.js';
 import {OpenRunScreen, type RunDiscovery} from '../open-run-screen/screen.js';
@@ -46,11 +35,7 @@ import {useConfirmedExit} from './hooks/use-confirmed-exit.js';
 import {useTooling} from './tooling/use-tooling.js';
 import {checkForUpdate, type UpdateAvailability} from '../../self-update.js';
 import {mutedColor} from '../theme.js';
-import {
-  HomeSuspensionContext,
-  HomeSuspensionStateContext,
-  useHomeSuspensions,
-} from '../home-navigation.js';
+import {HomeSuspensionContext, HomeSuspensionStateContext, useHomeSuspensions} from '../home-navigation.js';
 
 const defaultProviderSettings = providerSettings();
 

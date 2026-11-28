@@ -1,7 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {Text, useInput, useWindowSize} from 'ink';
-import type {GenomeProviderRegistry} from '../../accessions/provider.js';
-import {missingProviderFields} from '../../accessions/provider.js';
+import {type GenomeProviderRegistry, missingProviderFields} from '../../accessions/api.js';
 import type {ProviderSettings} from '../../tooling/provider-settings.js';
 import {Page, type PageProps} from '../components/page.js';
 import {SelectableList} from '../components/selectable-list.js';

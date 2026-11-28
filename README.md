@@ -138,9 +138,10 @@ pnpm dev:watch
 
 Each change restarts the application, so UI state is lost and any running workflow is stopped. `Ctrl+C` stops the watcher itself; run `reset` if the terminal is left in a broken state.
 
-Run the TypeScript tests, Python workflow tests, and type checking:
+Run boundary linting, TypeScript/Python tests, and type checking:
 
 ```bash
+pnpm lint
 pnpm test:all
 pnpm typecheck
 ```

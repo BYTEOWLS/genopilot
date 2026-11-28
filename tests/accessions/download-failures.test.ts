@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
 import {resolveGenomeCache} from '../../src/accessions/cache.js';
 import {ncbiProvider} from '../../src/accessions/provider/ncbi/index.js';
-import {GenomeProviderRegistry} from '../../src/accessions/provider.js';
+import {GenomeProviderRegistry} from '../../src/accessions/provider/provider.js';
 import {deleteAccessionCaches} from '../../src/accessions/cache-discovery.js';
 
 const reference = {source: 'ncbi', id: 'GCF_000000001.1', parameters: {}};

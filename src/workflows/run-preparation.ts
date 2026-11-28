@@ -3,8 +3,7 @@ import {access, mkdir, readdir, readFile, rm, rmdir, stat, writeFile} from 'node
 import {constants} from 'node:fs';
 import {dirname, resolve} from 'node:path';
 import {stringify} from 'yaml';
-import {accessionSources} from '../accessions/registry.js';
-import type {GenomeReference} from '../accessions/provider.js';
+import {accessionSources, type AccessionReference} from '../accessions/api.js';
 import {formatCompactUtcTimestamp} from './timestamps.js';
 import type {ConfigurationValidationIssue, CpuMode} from './configuration-validation.js';
 
@@ -71,8 +70,8 @@ export function resolveDraftPath(currentDirectory: string, value: string): strin
 }
 
 /** Where a run's provider inputs are cached: beside, not inside, its run directories. */
-export function genomeCacheDirectory(outputRoot: string, reference: GenomeReference): string {
-  return resolve(outputRoot, accessionSources.get(reference.source).cacheDirectory, reference.id);
+export function genomeCacheDirectory(outputRoot: string, reference: AccessionReference): string {
+  return resolve(outputRoot, accessionSources.getProvider(reference.source).cacheDirectory, reference.id);
 }
 
 /**
@@ -81,7 +80,7 @@ export function genomeCacheDirectory(outputRoot: string, reference: GenomeRefere
  */
 export async function hasGenomeCacheEntry(
   outputRoot: string,
-  reference: GenomeReference,
+  reference: AccessionReference,
   inspectPath: PathInspection = stat,
 ): Promise<boolean> {
   const cacheDirectory = genomeCacheDirectory(outputRoot, reference);

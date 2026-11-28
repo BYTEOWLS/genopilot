@@ -1,7 +1,12 @@
-import {resolve} from 'node:path';
-import {isDeepStrictEqual} from 'node:util';
-import {applyCacheScan, uniqueRoots, type CacheScan, type CacheScanner} from './cache-discovery.js';
-import type {AccessionCatalog} from './catalog.js';
+import { resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import {
+  applyCacheScan,
+  uniqueRoots,
+  type CacheScan,
+  type CacheScanner,
+} from './cache-discovery.js';
+import type { AccessionCatalog } from './catalog.js';
 import {
   AccessionCatalogChangedError,
   type AccessionCatalogMutation,
@@ -46,28 +51,31 @@ export async function refreshAccessionCaches({
   scanCaches: CacheScanner;
   addRoot?: string;
   onlyAddedRoot?: boolean;
-}): Promise<{loaded: LoadedAccessionCatalog; scan: CacheScan}> {
+}): Promise<{ loaded: LoadedAccessionCatalog; scan: CacheScan }> {
   const withRoot = (catalog: AccessionCatalog): AccessionCatalog => {
-    if (addRoot === undefined || catalog.output_roots.some(root => resolve(root) === resolve(addRoot))) {
+    if (
+      addRoot === undefined ||
+      catalog.output_roots.some(root => resolve(root) === resolve(addRoot))
+    ) {
       return catalog;
     }
-    return {...catalog, output_roots: [...catalog.output_roots, resolve(addRoot)]};
+    return { ...catalog, output_roots: [...catalog.output_roots, resolve(addRoot)] };
   };
   const partial = onlyAddedRoot && addRoot !== undefined;
   const merge = (catalog: AccessionCatalog): AccessionCatalog =>
-    applyCacheScan(withRoot(catalog), scan, {partial});
+    applyCacheScan(withRoot(catalog), scan, { partial });
 
   const initial = await loadCatalog();
-  const scan = await scanCaches(partial
-    ? [resolve(addRoot)]
-    : knownOutputRoots(withRoot(initial.catalog), currentDirectory));
+  const scan = await scanCaches(
+    partial ? [resolve(addRoot)] : knownOutputRoots(withRoot(initial.catalog), currentDirectory),
+  );
   for (let attempt = 0; ; attempt += 1) {
     const latest = await loadCatalog();
     if (isDeepStrictEqual(merge(latest.catalog), latest.catalog)) {
-      return {loaded: latest, scan};
+      return { loaded: latest, scan };
     }
     try {
-      return {loaded: await updateCatalog(latest.revision, merge), scan};
+      return { loaded: await updateCatalog(latest.revision, merge), scan };
     } catch (error) {
       if (!(error instanceof AccessionCatalogChangedError) || attempt > 0) {
         throw error;

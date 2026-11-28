@@ -2,8 +2,11 @@ import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {dirname, join, resolve} from 'node:path';
-import {readCatalogedAccessions, type AccessionCatalogReader} from '../../accessions/store.js';
-import {recordedCacheState} from '../../accessions/catalog.js';
+import {
+  readCatalogedAccessions,
+  type AccessionCatalogReader,
+  recordedCacheState,
+} from '../../accessions/api.js';
 import {inlineText, markdownSection} from '../../docs/markdown.js';
 import {verifyFileChecksum} from '../../browser/verified-file.js';
 import {isRecord} from '../configuration-validation.js';

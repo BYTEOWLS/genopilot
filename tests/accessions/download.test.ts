@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
+import test, {type TestContext} from 'node:test';
 import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test, {type TestContext} from 'node:test';
 import {deflateRawSync} from 'node:zlib';
 import {resolveGenomeCache} from '../../src/accessions/cache.js';
 import {ncbiProvider} from '../../src/accessions/provider/ncbi/index.js';
-import {GenomeProviderRegistry, type GenomeDownloadProgress} from '../../src/accessions/provider.js';
+import {GenomeProviderRegistry} from '../../src/accessions/provider/provider.js';
+import type {GenomeDownloadProgress} from '../../src/accessions/provider/download.js';
 import {applyCacheScan, scanAccessionCaches} from '../../src/accessions/cache-discovery.js';
 import {emptyAccessionCatalog, validateAccessionCatalog} from '../../src/accessions/catalog.js';
 

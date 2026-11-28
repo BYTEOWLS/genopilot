@@ -1,19 +1,28 @@
-import {referenceKey, sameReference, type GenomeReference, type GenomeDownloadProgress} from '../../accessions/provider.js';
-import {resolveGenomeCache, type VerifiedGenome} from '../../accessions/cache.js';
 import React, {useEffect, useRef, useState} from 'react';
-import {Box, Text, useInput} from 'ink';
-import {Alert} from '@inkjs/ui';
-import type {AccessionCacheDeleter, CacheScan, ScannedCopy} from '../../accessions/cache-discovery.js';
 import {
+  referenceKey,
+  sameReference,
+  type AccessionReference,
+  type GenomeDownloadProgress,
+  resolveGenomeCache,
+  type VerifiedGenome,
+  type AccessionCacheDeleter,
+  type CacheScan,
+  type ScannedCopy,
   accessionDisplayName,
   recordedCacheState,
   withAccession,
   type AccessionEntry,
-} from '../../accessions/catalog.js';
-import {missingProviderFields, type GenomeProviderRegistry} from '../../accessions/provider.js';
+  missingProviderFields,
+  type GenomeProviderRegistry,
+  type LoadedAccessionCatalog,
+  type AccessionCatalogUpdater,
+  accessionGenomeView,
+} from '../../accessions/api.js';
+import {Box, Text, useInput} from 'ink';
+import {Alert} from '@inkjs/ui';
 import {providerError, type ProviderSettings} from '../../tooling/provider-settings.js';
 import {DownloadForm, type CatalogDownloader} from './download-form.js';
-import type {LoadedAccessionCatalog} from '../../accessions/store.js';
 import {sanitizeTerminalText} from '../sanitize.js';
 import {useHomeSuspension} from '../home-navigation.js';
 import {mutedColor} from '../theme.js';
@@ -22,16 +31,14 @@ import {Page} from '../components/page.js';
 import {Section} from '../components/section.js';
 import {SelectableList} from '../components/selectable-list.js';
 import type {AccessionsPageFrame} from './screen.js';
-import type {AccessionCatalogUpdater} from '../../accessions/registration.js';
-import {accessionGenomeView} from '../../accessions/views.js';
 import {useGenomeSession} from '../../browser/use-genome-session.js';
 import {browserUnavailableShortcut, browserViewShortcut} from '../../browser/contract.js';
 
 type View =
   | {kind: 'list'}
-  | {kind: 'form'; editing: GenomeReference}
+  | {kind: 'form'; editing: AccessionReference}
   | {kind: 'download'}
-  | {kind: 'confirm-remove'; reference: GenomeReference};
+  | {kind: 'confirm-remove'; reference: AccessionReference};
 
 /** Lines of the accession list, including its position line. */
 const listHeight = 9;
@@ -39,7 +46,7 @@ const listHeight = 9;
 function downloadMessage(genome: VerifiedGenome, registry: GenomeProviderRegistry): AccessionMessage {
   const unavailable = genome.annotation === 'unavailable';
   const text = unavailable ? 'Genome verified. Annotation is unavailable; this FASTA can be used for roles that do not require GFF3.' : 'Selected artifacts downloaded and verified.';
-  const summary = registry.get(genome.reference.source).downloadSummary?.(genome.facts);
+  const summary = registry.getProvider(genome.reference.source).downloadSummary?.(genome.facts);
   return {text: summary ? `${text} ${summary}` : text, variant: unavailable ? 'warning' : 'info'};
 }
 
@@ -47,7 +54,7 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-function unverifiedCopies(scan: CacheScan, reference: GenomeReference): ScannedCopy[] {
+function unverifiedCopies(scan: CacheScan, reference: AccessionReference): ScannedCopy[] {
   return scan.copies.filter(copy => sameReference(copy, reference) && copy.state !== 'verified');
 }
 
@@ -132,7 +139,7 @@ export function AccessionsTab({
     let active = true;
     setProviderNotice(undefined);
     if (selectedEntry && inputActive) {
-      const provider = registry.get(selectedEntry.source);
+      const provider = registry.getProvider(selectedEntry.source);
       void settings.read(provider).then(secrets => {
         if (!active) { return; }
         const required = missingProviderFields(provider, secrets).length > 0;
@@ -154,7 +161,7 @@ export function AccessionsTab({
   };
 
   const refreshMetadata = async (entry: AccessionEntry): Promise<void> => {
-    const provider = registry.get(entry.source);
+    const provider = registry.getProvider(entry.source);
     if (!provider.lookupMetadata) {
       return;
     }
@@ -189,7 +196,7 @@ export function AccessionsTab({
     if (verifying) {
       throw new Error('Wait until the cache scan finishes before downloading.');
     }
-    const provider = registry.get(entry.source);
+    const provider = registry.getProvider(entry.source);
     let secrets: Record<string, string> = {};
     setMessage(undefined);
     setDownloadProgress({phase: 'requesting'});
@@ -218,7 +225,7 @@ export function AccessionsTab({
     }
   };
 
-  const remove = (reference: GenomeReference): void => {
+  const remove = (reference: AccessionReference): void => {
     const accession = reference.id;
     setBusy(`Removing ${accession}…`);
     // Delete the cached files first: if that fails, the record stays and the researcher can see
@@ -324,7 +331,7 @@ export function AccessionsTab({
         progress={downloadProgress}
         message={message}
         onDownload={signal => downloadEntry(editing, signal)}
-        onRefreshMetadata={registry.get(editing.source).lookupMetadata ? () => refreshMetadata(editing) : undefined}
+        onRefreshMetadata={registry.getProvider(editing.source).lookupMetadata ? () => refreshMetadata(editing) : undefined}
         onCancelMetadataRefresh={() => metadataController.current?.abort()}
         onCancel={() => setView({kind: 'list'})}
         onSubmit={async entry => {
@@ -382,10 +389,10 @@ export function AccessionsTab({
           return (
             <Text color={isSelected ? 'cyan' : undefined} wrap="truncate">
               {isSelected ? '› ' : '  '}
-              {sanitizeTerminalText(registry.get(entry.source).label)} · {sanitizeTerminalText(accessionDisplayName(entry))}
+              {sanitizeTerminalText(registry.getProvider(entry.source).label)} · {sanitizeTerminalText(accessionDisplayName(entry))}
               {entry.name ? <Text color={mutedColor}> ({entry.id})</Text> : null}
               {' · '}{cacheStatus(entry, scan)}
-              {' · '}{sanitizeTerminalText(registry.get(entry.source).metadataSummary(entry.metadata))}
+              {' · '}{sanitizeTerminalText(registry.getProvider(entry.source).metadataSummary(entry.metadata))}
             </Text>
           );
         }}

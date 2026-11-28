@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import {copyFile, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
-import test from 'node:test';
 import {deleteAccessionCaches} from '../../src/accessions/cache-discovery.js';
 import {resolveGenomeCache, withGenomeCache} from '../../src/accessions/cache.js';
 import {ncbiProvider} from '../../src/accessions/provider/ncbi/index.js';
-import {GenomeProviderRegistry} from '../../src/accessions/provider.js';
+import {GenomeProviderRegistry} from '../../src/accessions/provider/provider.js';
 
 function latch() {
   let release!: () => void;

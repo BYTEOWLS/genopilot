@@ -1,26 +1,42 @@
-import type {NcbiAssemblyMetadata, NcbiMetadataSource} from './metadata.js';
+import type { NcbiAssemblyMetadata, NcbiMetadataSource } from './metadata.js';
+import type { AccessionReference } from '../reference.js';
+import type { ProviderContext } from '../provider-model.js';
+import { validateReference } from './reference.js';
+
+/** Classifies lookup failures so callers can distinguish access, network, and response problems. */
+export type NcbiMetadataFetchFailureKind =
+  'offline' | 'rate-limited' | 'not-found' | 'http-error' | 'invalid-response';
+
+/** Returns reported assembly facts or an actionable lookup failure without throwing. */
+export type NcbiMetadataFetchResult =
+  | {
+      state: 'retrieved';
+      metadata: NcbiAssemblyMetadata;
+    }
+  | {
+      state: 'failed';
+      kind: NcbiMetadataFetchFailureKind;
+      message: string;
+    };
+
+/** Injectable assembly lookup by accession for callers that do not own HTTP requests. */
+export type NcbiAssemblyMetadataFetcher = (accession: string) => Promise<NcbiMetadataFetchResult>;
+
+/** Controls authentication, cancellation, timeout, and injectable HTTP and clock dependencies. */
+export type NcbiMetadataFetchOptions = {
+  apiKey?: string;
+  fetchImpl?: typeof fetch;
+  now?: () => Date;
+  timeoutMilliseconds?: number;
+  signal?: AbortSignal;
+};
 
 /** The pinned NCBI Datasets REST API version that metadata is read from. */
 export const ncbiDatasetsApiBaseUrl = 'https://api.ncbi.nlm.nih.gov/datasets/v2';
 
 const defaultTimeoutMilliseconds = 15_000;
 
-export type MetadataFetchErrorKind =
-  | 'offline'
-  | 'rate-limited'
-  | 'not-found'
-  | 'http-error'
-  | 'invalid-response';
-
-export type MetadataFetchResult =
-  | {state: 'retrieved'; metadata: NcbiAssemblyMetadata}
-  | {state: 'failed'; kind: MetadataFetchErrorKind; message: string};
-
-export type AssemblyMetadataFetcher = (accession: string) => Promise<MetadataFetchResult>;
-
-type RecordValue = Record<string, unknown>;
-
-function isRecord(value: unknown): value is RecordValue {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -35,7 +51,9 @@ function field(record: unknown, snakeCaseName: string): unknown {
   if (snakeCaseName in record) {
     return record[snakeCaseName];
   }
-  return record[snakeCaseName.replace(/_([a-z])/g, (_match, letter: string) => letter.toUpperCase())];
+  return record[
+    snakeCaseName.replace(/_([a-z])/g, (_match, letter: string) => letter.toUpperCase())
+  ];
 }
 
 function text(value: unknown): string | undefined {
@@ -48,7 +66,12 @@ function text(value: unknown): string | undefined {
 
 function nonnegativeNumber(value: unknown, integer: boolean): number | undefined {
   const number = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
-  if (typeof number !== 'number' || !Number.isFinite(number) || number < 0 || (integer && !Number.isSafeInteger(number))) {
+  if (
+    typeof number !== 'number' ||
+    !Number.isFinite(number) ||
+    number < 0 ||
+    (integer && !Number.isSafeInteger(number))
+  ) {
     return undefined;
   }
   return number;
@@ -96,7 +119,7 @@ export function parseAssemblyReport(
   };
   return {
     organism: organismName,
-    ...(Number.isSafeInteger(taxId) && (taxId as number) > 0 ? {tax_id: taxId as number} : {}),
+    ...(Number.isSafeInteger(taxId) && (taxId as number) > 0 ? { tax_id: taxId as number } : {}),
     ...Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined)),
     retrieved_at: retrievedAt,
     source,
@@ -115,20 +138,16 @@ export async function fetchAssemblyMetadata(
     now = () => new Date(),
     timeoutMilliseconds = defaultTimeoutMilliseconds,
     signal,
-  }: {
-    apiKey?: string;
-    fetchImpl?: typeof fetch;
-    now?: () => Date;
-    timeoutMilliseconds?: number;
-    signal?: AbortSignal;
-  } = {},
-): Promise<MetadataFetchResult> {
+  }: NcbiMetadataFetchOptions = {},
+): Promise<NcbiMetadataFetchResult> {
   const url = `${ncbiDatasetsApiBaseUrl}/genome/accession/${encodeURIComponent(accession)}/dataset_report`;
   let response: Response;
   try {
     response = await fetchImpl(url, {
-      headers: {accept: 'application/json', ...(apiKey ? {'api-key': apiKey} : {})},
-      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMilliseconds)]) : AbortSignal.timeout(timeoutMilliseconds),
+      headers: { accept: 'application/json', ...(apiKey ? { 'api-key': apiKey } : {}) },
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMilliseconds)])
+        : AbortSignal.timeout(timeoutMilliseconds),
     });
   } catch {
     return {
@@ -147,23 +166,40 @@ export async function fetchAssemblyMetadata(
     };
   }
   if (!response.ok) {
-    return {state: 'failed', kind: 'http-error', message: `NCBI answered with HTTP ${String(response.status)}.`};
+    return {
+      state: 'failed',
+      kind: 'http-error',
+      message: `NCBI answered with HTTP ${String(response.status)}.`,
+    };
   }
   let body: unknown;
   try {
     body = await response.json();
   } catch {
-    return {state: 'failed', kind: 'invalid-response', message: 'NCBI returned a response that is not valid JSON.'};
+    return {
+      state: 'failed',
+      kind: 'invalid-response',
+      message: 'NCBI returned a response that is not valid JSON.',
+    };
   }
   if (!isRecord(body)) {
-    return {state: 'failed', kind: 'invalid-response', message: 'NCBI returned an unexpected response.'};
+    return {
+      state: 'failed',
+      kind: 'invalid-response',
+      message: 'NCBI returned an unexpected response.',
+    };
   }
   // An unknown accession is answered with an empty report list rather than an error status.
   const reports = Array.isArray(body.reports) ? body.reports : [];
   if (reports.length === 0 || field(reports[0], 'accession') !== accession) {
-    return {state: 'failed', kind: 'not-found', message: `NCBI has no assembly ${accession}.`};
+    return { state: 'failed', kind: 'not-found', message: `NCBI has no assembly ${accession}.` };
   }
-  const metadata = parseAssemblyReport(reports[0], accession, 'datasets-v2-rest', now().toISOString());
+  const metadata = parseAssemblyReport(
+    reports[0],
+    accession,
+    'datasets-v2-rest',
+    now().toISOString(),
+  );
   if (!metadata) {
     return {
       state: 'failed',
@@ -171,5 +207,23 @@ export async function fetchAssemblyMetadata(
       message: `NCBI's report does not describe ${accession} with an organism name.`,
     };
   }
-  return {state: 'retrieved', metadata};
+  return { state: 'retrieved', metadata };
+}
+
+export async function lookupMetadata(
+  reference: AccessionReference,
+  context: ProviderContext,
+): Promise<NcbiAssemblyMetadata> {
+  validateReference(reference.id, reference.parameters);
+  context.signal.throwIfAborted();
+  const result = await fetchAssemblyMetadata(reference.id, {
+    apiKey: context.secrets['api-key'],
+    fetchImpl: context.fetchImpl,
+    signal: context.signal,
+  });
+  context.signal.throwIfAborted();
+  if (result.state === 'failed') {
+    throw new Error(result.message);
+  }
+  return result.metadata;
 }

@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict';
-import {PassThrough, Writable} from 'node:stream';
-import {stripVTControlCharacters} from 'node:util';
 import test from 'node:test';
 import React from 'react';
+import {PassThrough, Writable} from 'node:stream';
+import {stripVTControlCharacters} from 'node:util';
 import {render} from 'ink';
 import {defaultTheme} from '@inkjs/ui';
 import type {AccessionEntry} from '../../src/accessions/catalog.js';
 import {accessionSources} from '../../src/accessions/registry.js';
-import {GenomeProviderRegistry, type FileKind, type GenomeDownloadProgress} from '../../src/accessions/provider.js';
+import {GenomeProviderRegistry} from '../../src/accessions/provider/provider.js';
+import type {FileKind} from '../../src/accessions/provider/artifacts.js';
+import type {GenomeDownloadProgress} from '../../src/accessions/provider/download.js';
 import {ncbiProvider} from '../../src/accessions/provider/ncbi/index.js';
 import {veupathdbProvider} from '../../src/accessions/provider/veupathdb/index.js';
 import {AccessionForm} from '../../src/ui/accessions-screen/accession-form.js';

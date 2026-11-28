@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
 import {resolveGenomeCache} from '../../src/accessions/cache.js';
-import {GenomeProviderRegistry, type ProviderContext} from '../../src/accessions/provider.js';
+import {GenomeProviderRegistry} from '../../src/accessions/provider/provider.js';
+import type {ProviderContext} from '../../src/accessions/provider/provider-model.js';
 import {veupathdbProvider} from '../../src/accessions/provider/veupathdb/index.js';
 import {filterMitochondria} from '../../src/accessions/provider/veupathdb/mitochondria.js';
 

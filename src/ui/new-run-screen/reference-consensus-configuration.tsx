@@ -1,17 +1,22 @@
-import {genomeSelection} from '../../accessions/selection.js';
-import {accessionSources} from '../../accessions/registry.js';
+import {
+  genomeSelection,
+  accessionSources,
+  scanAccessionCaches,
+  accessionDisplayName,
+  accessionFactsSummary,
+  recordedCacheState,
+  refreshAccessionCaches,
+  loadAccessionCatalog,
+  updateAccessionCatalog,
+  type AccessionCatalogReader,
+} from '../../accessions/api.js';
 import {basename, resolve} from 'node:path';
 import React, {useEffect, useState} from 'react';
-import {scanAccessionCaches} from '../../accessions/cache-discovery.js';
-import {accessionDisplayName, accessionFactsSummary, recordedCacheState} from '../../accessions/catalog.js';
-import {refreshAccessionCaches} from '../../accessions/registration.js';
-import {loadAccessionCatalog, updateAccessionCatalog, type AccessionCatalogReader} from '../../accessions/store.js';
 import {readPairs, type IsolateCatalog} from '../../isolates/catalog.js';
 import {illuminaCompatibility} from '../../isolates/illumina/metadata.js';
 import {lineage, trimmedStatus} from '../../isolates/presentation.js';
 import {loadIsolateCatalog} from '../../isolates/store.js';
 import {providerSettings} from '../../tooling/provider-settings.js';
-import {ncbiProvider} from '../../accessions/provider/ncbi/index.js';
 import {resolveToolingPaths} from '../../tooling/paths.js';
 import type {GenoPilotDetails} from '../../workflows/configuration-validation.js';
 import {
@@ -65,7 +70,7 @@ async function defaultLoadIsolateCatalog(): Promise<IsolateCatalog> {
 }
 
 async function defaultNcbiApiKeyCheck(): Promise<boolean> {
-  return !!(await providerSettings().read(ncbiProvider))['api-key'];
+  return !!(await providerSettings().read(accessionSources.getProvider('ncbi')))['api-key'];
 }
 
 async function defaultRegisterAccessionCaches(outputRoot: string, currentDirectory: string): Promise<string> {
@@ -183,7 +188,7 @@ function backboneSection(prepared: PreparedReferenceConsensusRun, inspection: Ru
     title: 'Backbone',
     rows: [
       {label: 'Name', value: entry ? accessionDisplayName(entry) : 'Not in the accession catalog'},
-      {label: 'Source', value: accessionSources.get(backbone.reference.source).label},
+      {label: 'Source', value: accessionSources.getProvider(backbone.reference.source).label},
       {label: 'Accession', value: backbone.reference.id},
       ...(entry ? [{label: 'Metadata', value: accessionFactsSummary(entry)}] : []),
       {

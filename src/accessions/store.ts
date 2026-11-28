@@ -1,5 +1,5 @@
-import {createCatalogStore, type CatalogMutation, type LoadedCatalog} from '../catalog-store.js';
-import {resolveToolingPaths} from '../tooling/paths.js';
+import { createCatalogStore, type CatalogMutation, type LoadedCatalog } from '../catalog-store.js';
+import { resolveToolingPaths } from '../tooling/paths.js';
 import {
   emptyAccessionCatalog,
   parseAccessionCatalog,
@@ -20,7 +20,7 @@ export class AccessionCatalogLoadError extends Error {
     super(
       `The accession catalog at ${catalogPath} cannot be loaded and will not be changed until it ` +
         `is fixed or moved aside.\n${cause instanceof Error ? cause.message : String(cause)}`,
-      {cause},
+      { cause },
     );
     this.name = 'AccessionCatalogLoadError';
     this.catalogPath = catalogPath;
@@ -30,7 +30,9 @@ export class AccessionCatalogLoadError extends Error {
 /** Another writer changed the catalog after it was loaded, so the edit was not applied. */
 export class AccessionCatalogChangedError extends Error {
   constructor() {
-    super('The accession catalog was changed by another GenoPilot window. Reload it and try again.');
+    super(
+      'The accession catalog was changed by another GenoPilot window. Reload it and try again.',
+    );
     this.name = 'AccessionCatalogChangedError';
   }
 }

@@ -86,7 +86,12 @@ Validate imported artifacts and record their checksums, versions, configuration 
 ## Implementation design
 
 - Follow the KISS principle: choose the simplest design that satisfies the current, demonstrated requirement.
-- Treat the architecture as provisional. Build small, clear implementations that are easy to revise.
+- Treat the architecture as provisional. Build small, clear implementations that are easy for humans to read and revise, including when written agentically.
+- Non-empty object literals, object types, and interfaces must be multiline, with one member per line; apply recursively. Empty `{}` may stay inline. Prettier is opt-in: run only on explicitly requested files or folders, never automatically or through CI/hooks; it does not fully enforce this layout rule.
+- Organize by feature and cohesive responsibility: screens in `src/ui/` compose presentation and interactions; non-UI behavior belongs in feature modules that do not depend on React or Ink.
+- Give replaceable implementations explicit TypeScript contracts (`type` or `interface`). Use functions and typed objects naturally; use classes when they meaningfully own state or lifecycle, not merely to group functions.
+- Keep module exports intentional and implementation details local. Features with a root `api.ts` expose cross-feature access only through that file; imports within the feature remain unrestricted. `pnpm lint` enforces this for `src/accessions/`; implementation tests may import internals. Export only demonstrated consumer needs, not concrete providers or unused helpers. Colocate types and constants with their owning behavior unless they form a genuinely shared contract; do not collect unrelated definitions in model or utility files.
+- Entry modules and operation coordinators should reveal composition and flow. Extract cohesive stages when details obscure that flow, keeping resource ownership, cancellation, and rollback visible. Follow consistent patterns for equivalent implementations.
 - Generalize, abstract, or decouple only when a concrete second use or demonstrated problem requires it.
 - Do not add speculative fields, abstractions, extension points, or execution behavior merely because they might become useful later.
 - Keep the active task small. Move ideas that are not needed for the current task to [`resources/later.md`](resources/later.md).
@@ -118,7 +123,7 @@ In plan mode, discuss the approach in plain text first; call ExitPlanMode only w
 
 ## Package and documentation
 
-- Keep all texts short: documentation, changelog entries, comments, plans, and replies. Be precise and readable; cut what the reader does not need.
+- Keep all texts short: documentation, changelog entries, comments, plans, and replies. READMEs describe the current state and essentials for their audience; developer READMEs prioritize ownership, contracts, constraints, and verification entry points for humans and agents. Omit implementation history and repeated code details unless they explain a constraint needed for future development; link retained evidence instead. Keep detail only when shortening would lose necessary meaning.
 - Treat `package.json` as the source for the displayed command name, description, author, and version.
 - Keep installation and developer documentation in [`README.md`](README.md), user documentation in `docs/`, and package changes in [`CHANGELOG.md`](CHANGELOG.md).
 - Keep all documentation a researcher reads in Markdown that GitHub and the application render alike, using only the subset in [`resources/concepts/completed/workflow-documentation/concept.md`](resources/concepts/completed/workflow-documentation/concept.md); do not write help texts in TypeScript.
@@ -150,6 +155,7 @@ Include proportionate tests with each change. Add integration tests for meaningf
 Before considering a change complete, run:
 
 ```bash
+pnpm lint
 pnpm test
 pnpm typecheck
 pnpm build

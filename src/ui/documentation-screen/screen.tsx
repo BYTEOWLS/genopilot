@@ -8,7 +8,7 @@ import {
   readWorkflowDocuments,
   type DocumentsLoader,
 } from '../../docs/documents.js';
-import {accessionSources} from '../../accessions/registry.js';
+import {accessionSources} from '../../accessions/api.js';
 import type {DiscoveredWorkflow} from '../../workflows/discovery.js';
 import {MarkdownDocumentPage} from '../components/markdown-document-page.js';
 import {Page} from '../components/page.js';

@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import {spawn} from 'node:child_process';
 import {mkdtemp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
-import test from 'node:test';
 import {resolveGenomeCache} from '../../src/accessions/cache.js';
 import {syntheticProvider} from './fixtures/provider.js';
-import {GenomeProviderRegistry} from '../../src/accessions/provider.js';
+import {GenomeProviderRegistry} from '../../src/accessions/provider/provider.js';
 import {waitFor} from '../wait.js';
 
 for (const phase of ['downloading', 'awaiting-copy', 'acknowledged'] as const) {

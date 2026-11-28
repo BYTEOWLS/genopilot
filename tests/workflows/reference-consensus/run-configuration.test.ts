@@ -236,6 +236,23 @@ test('warns about linked read files, a possible backbone sample, and mixed trimm
   assert.ok(warnings.some(warning => warning.includes('Isolate A') && !warning.includes('(isolate-b)')));
 });
 
+test('uses shared provider metadata for backbone sample warnings', async context => {
+  const {tempDir, catalog, draft} = await fixture(context);
+  const parameters = {site: 'FungiDB', release: 71, organism_abbreviation: 'ExampleA'};
+  const entry: AccessionEntry = {
+    source: 'veupathdb', id: 'FungiDB-71_ExampleA', parameters,
+    metadata: {...parameters, strain: 'ISOLATE-B'},
+    cached_copies: [{path: join(tempDir, 'verified-genome'), verified_at: now.toISOString(), fasta_sha256: 'a'.repeat(64)}],
+  };
+  const prepared = buildReferenceConsensusRun(
+    {...draft, backboneSource: 'remote', backboneAccession: genomeSelection(entry)},
+    catalog, tempDir, genopilot, 8, now,
+  );
+  const inspection = await inspectPreparedRun(prepared, {readAccessions: async () => [entry]});
+  assert.equal(reviewWarnings(prepared, inspection).length, 1);
+  assert.equal(reviewWarnings(prepared, {...inspection, backboneEntry: {...entry, metadata: parameters}}).length, 0);
+});
+
 test('saves the snapshot and configuration together and never overwrites a run', async context => {
   const {tempDir, catalog, draft} = await fixture(context);
   const prepared = buildReferenceConsensusRun(draft, catalog, tempDir, genopilot, 8, now);

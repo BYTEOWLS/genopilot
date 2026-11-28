@@ -2,6 +2,19 @@
 
 Run commands from the repository root. These scripts are not included in the npm package.
 
+## Formatting (manual only)
+
+```bash
+pnpm format src/path/to/file.ts
+pnpm format:check src/path/to/file.ts
+```
+
+Pass explicit files; neither command runs automatically or in CI/hooks. `.prettierrc.json` sets the style; `.prettierignore` excludes generated/fixture files alongside Git ignores. Prettier preserves multiline objects but does not force every short object to expand; follow the stricter object-layout rule in `AGENTS.md`.
+
+## Feature boundaries
+
+`pnpm lint` checks source imports with `eslint.config.mjs` and `lint/feature-boundaries.mjs`. External accession imports must resolve to `src/accessions/api.ts`; internal imports and implementation tests are unrestricted. The rule checks static imports, re-exports, type imports, and literal dynamic imports/`require` calls (including expression-free templates) using TypeScript-aware resolution. TypeScript module extensions are covered; JSX parsing is limited to `.tsx`/`.jsx`. Computed runtime paths are outside this check.
+
 ## Build
 
 ```bash

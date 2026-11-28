@@ -1,9 +1,9 @@
 import {appendFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
-import type {GenomeProvider} from '../../../src/accessions/provider.js';
+import type {AccessionProvider} from '../../../src/accessions/provider/provider-model.js';
 
 /** Independent providers: no NCBI parsing, metadata, credentials, or cache conventions. */
-export function syntheticProvider(source: string): GenomeProvider {
+export function syntheticProvider(source: string): AccessionProvider {
   return {
     id: source,
     label: source,

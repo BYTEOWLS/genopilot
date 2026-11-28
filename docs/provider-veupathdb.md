@@ -2,11 +2,13 @@
 
 ## About this provider
 
-VEuPathDB integrates genomes, annotations, and related biological data for eukaryotic pathogens and related organisms. GenoPilot supports three component sites through this provider. Choose the site before finding a genome; the site is not a separate credential setting.
+VEuPathDB integrates genomes, annotations, and related biological data for eukaryotic pathogens and related organisms. The site selector shows each supported component site and its data focus. Choose the site before finding a genome; the site is not a separate credential setting.
 
 | Site | Data focus | Genome search website |
 |---|---|---|
 | FungiDB | Fungi and oomycetes | [FungiDB genome information and statistics](https://fungidb.org/fungidb/app/search/organism/GenomeDataTypes) |
+| MicrosporidiaDB | Microsporidian parasites | [MicrosporidiaDB](https://microsporidiadb.org/) |
+| HostDB | Hosts of eukaryotic pathogens | [HostDB](https://hostdb.org/) |
 | ToxoDB | Toxoplasma and related organisms | [ToxoDB genome information and statistics](https://toxodb.org/toxo/app/search/organism/GenomeDataTypes) |
 | PlasmoDB | Plasmodium | [PlasmoDB genome information and statistics](https://plasmodb.org/plasmo/app/search/organism/GenomeDataTypes) |
 

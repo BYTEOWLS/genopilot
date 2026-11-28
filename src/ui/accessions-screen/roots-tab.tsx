@@ -1,15 +1,13 @@
 import {isAbsolute, resolve} from 'node:path';
 import React, {useEffect, useState} from 'react';
 import {Box, Text, useInput} from 'ink';
-import type {CacheScan} from '../../accessions/cache-discovery.js';
-import type {LoadedAccessionCatalog} from '../../accessions/store.js';
+import type {CacheScan, LoadedAccessionCatalog, AccessionCatalogUpdater} from '../../accessions/api.js';
 import {PathBrowser, type DirectoryReader} from '../components/path-browser.js';
 import {TextField} from '../components/text-field.js';
 import {useHomeSuspension} from '../home-navigation.js';
 import {expandHomeDirectory} from '../components/path-field.js';
 import {sanitizeTerminalText} from '../sanitize.js';
 import {mutedColor} from '../theme.js';
-import type {AccessionCatalogUpdater} from '../../accessions/registration.js';
 import {EditPage, Page} from '../components/page.js';
 import type {AccessionsPageFrame} from './screen.js';
 

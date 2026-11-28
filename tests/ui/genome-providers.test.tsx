@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import {PassThrough, Writable} from 'node:stream';
 import test, {type TestContext} from 'node:test';
 import React from 'react';
+import {PassThrough, Writable} from 'node:stream';
 import {render} from 'ink';
 import {defaultTheme} from '@inkjs/ui';
-import {GenomeProviderRegistry, type GenomeProvider, type GenomeReference} from '../../src/accessions/provider.js';
+import {GenomeProviderRegistry} from '../../src/accessions/provider/provider.js';
+import type {AccessionProvider} from '../../src/accessions/provider/provider-model.js';
+import type {AccessionReference} from '../../src/accessions/provider/reference.js';
 import {ncbiProvider} from '../../src/accessions/provider/ncbi/index.js';
 import {DownloadForm} from '../../src/ui/accessions-screen/download-form.js';
 import {ToolingScreen} from '../../src/ui/tooling-screen/screen.js';
@@ -30,7 +32,7 @@ function mount(context: TestContext, element: React.ReactElement) {
   context.after(() => app.unmount());
   return {input, output, app, press: async (key: string) => { await pressKey(input, key); await rendered(app); }};
 }
-const third: GenomeProvider = {
+const third: AccessionProvider = {
   ...ncbiProvider, id: 'third', label: 'third-provider-marker', cacheDirectory: 'third-cache',
   fields: [{id: 'token', label: 'third-field-marker', kind: 'secret', required: true}],
   validateReference: (id, parameters) => ({source: 'third', id, parameters: parameters as Record<string, unknown>}),
@@ -160,7 +162,7 @@ test('an injected provider owns the artifact list; an empty selection cannot dow
   let downloaded = false;
   let saved = false;
   let returned = false;
-  const reference: GenomeReference = {source: 'third', id: 'synthetic-id', parameters: {release: 12}};
+  const reference: AccessionReference = {source: 'third', id: 'synthetic-id', parameters: {release: 12}};
   const singleArtifact = new GenomeProviderRegistry([{
     ...third, fields: [], artifacts: [{kind: 'gff3', label: 'provider-declared-annotation-marker'}], lookupMetadata: undefined,
   }]);
@@ -170,7 +172,7 @@ test('an injected provider owns the artifact list; an empty selection cannot dow
   await effectsSettled();
   await screen.press('\x1b[A');
   await screen.press('\r');
-  await waitFor(() => screen.output.output.includes(singleArtifact.get('third').artifacts[0]!.label), 'inline declared artifact');
+  await waitFor(() => screen.output.output.includes(singleArtifact.getProvider('third').artifacts[0]!.label), 'inline declared artifact');
   await screen.press('\t');
   await screen.press(' ');
   await screen.press('\x1b[A');

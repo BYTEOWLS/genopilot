@@ -1,18 +1,18 @@
 import {chmod, mkdir, readFile, rename, rm, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
-import type {GenomeProvider} from '../accessions/provider.js';
+import type {AccessionProvider} from '../accessions/api.js';
 import {resolveToolingPaths} from './paths.js';
 
 export type ProviderSettings = {
-  read(provider: GenomeProvider): Promise<Record<string, string>>;
-  save(provider: GenomeProvider, field: string, value: string): Promise<void>;
-  clear(provider: GenomeProvider, field: string): Promise<void>;
+  read(provider: AccessionProvider): Promise<Record<string, string>>;
+  save(provider: AccessionProvider, field: string, value: string): Promise<void>;
+  clear(provider: AccessionProvider, field: string): Promise<void>;
 };
 
 /** Secrets are addressed only by registered provider/field IDs, never genome parameters. */
 export function providerSettings(directory = resolveToolingPaths().secretsDirectory): ProviderSettings {
-  const fieldPath = (provider: GenomeProvider, field: string): string => {
+  const fieldPath = (provider: AccessionProvider, field: string): string => {
     if (!/^[a-z][a-z0-9-]*$/.test(provider.id) || !provider.fields.some(candidate => candidate.id === field)) {
       throw new Error('Unknown provider setting.');
     }

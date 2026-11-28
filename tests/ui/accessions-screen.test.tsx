@@ -1,22 +1,16 @@
-import {ncbiProvider} from '../../src/accessions/provider/ncbi/index.js';
-import {GenomeProviderRegistry} from '../../src/accessions/provider.js';
-import {ncbiMetadata} from '../../src/accessions/provider/ncbi/index.js';
-import type {NcbiAssemblyMetadata} from '../../src/accessions/provider/ncbi/metadata.js';
 import assert from 'node:assert/strict';
-import {formatLocalDate} from '../../src/ui/utils.js';
-import {PassThrough, Writable} from 'node:stream';
 import test, {type TestContext} from 'node:test';
 import React from 'react';
+import {ncbiProvider, ncbiMetadata} from '../../src/accessions/provider/ncbi/index.js';
+import {GenomeProviderRegistry} from '../../src/accessions/provider/provider.js';
+import type {NcbiAssemblyMetadata} from '../../src/accessions/provider/ncbi/metadata.js';
+import type {NcbiMetadataFetchResult} from '../../src/accessions/provider/ncbi/metadata-fetch.js';
+import {formatLocalDate} from '../../src/ui/utils.js';
+import {PassThrough, Writable} from 'node:stream';
 import {render} from 'ink';
 import {defaultTheme} from '@inkjs/ui';
 import type {CacheScan, ScannedCopy} from '../../src/accessions/cache-discovery.js';
-import {
-  emptyAccessionCatalog,
-  validateAccessionCatalog,
-  type AccessionCatalog,
-  type AccessionEntry,
-} from '../../src/accessions/catalog.js';
-import type {MetadataFetchResult} from '../../src/accessions/provider/ncbi/metadata-fetch.js';
+import {emptyAccessionCatalog, validateAccessionCatalog, type AccessionCatalog, type AccessionEntry} from '../../src/accessions/catalog.js';
 import type {AccessionCatalogMutation, LoadedAccessionCatalog} from '../../src/accessions/store.js';
 import {AccessionsScreen} from '../../src/ui/accessions-screen/screen.js';
 import type {CatalogDownloader} from '../../src/ui/accessions-screen/download-form.js';
@@ -132,7 +126,7 @@ function renderScreen(
     scanGate?: Promise<void>;
     catalog?: AccessionCatalog;
     copies?: ScannedCopy[];
-    fetch?: (id: string, signal: AbortSignal) => Promise<MetadataFetchResult>;
+    fetch?: (id: string, signal: AbortSignal) => Promise<NcbiMetadataFetchResult>;
     deleteCaches?: (roots: readonly string[], id: string) => Promise<string[]>;
     columns?: number;
   } = {},

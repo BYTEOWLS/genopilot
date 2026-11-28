@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import {mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parse, stringify} from 'yaml';
-import test from 'node:test';
-import {artifactFiles, fileKinds, GenomeProviderRegistry, type FileKind, type ProviderContext} from '../../src/accessions/provider.js';
+import {artifactFiles, fileKinds, type FileKind} from '../../src/accessions/provider/artifacts.js';
+import {GenomeProviderRegistry} from '../../src/accessions/provider/provider.js';
+import type {ProviderContext} from '../../src/accessions/provider/provider-model.js';
 import {veupathdbProvider, veupathdbSites} from '../../src/accessions/provider/veupathdb/index.js';
 import {resolveGenomeCache} from '../../src/accessions/cache.js';
 import {applyCacheScan, scanAccessionCaches} from '../../src/accessions/cache-discovery.js';

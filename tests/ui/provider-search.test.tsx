@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import {PassThrough, Writable} from 'node:stream';
 import test from 'node:test';
 import React from 'react';
+import {PassThrough, Writable} from 'node:stream';
 import {render} from 'ink';
-import {fileKinds, GenomeProviderRegistry, type GenomeReference} from '../../src/accessions/provider.js';
+import {fileKinds} from '../../src/accessions/provider/artifacts.js';
+import {GenomeProviderRegistry} from '../../src/accessions/provider/provider.js';
+import type {AccessionReference} from '../../src/accessions/provider/reference.js';
 import {stripVTControlCharacters} from 'node:util';
 import {ncbiProvider} from '../../src/accessions/provider/ncbi/index.js';
 import {veupathdbProvider} from '../../src/accessions/provider/veupathdb/index.js';
@@ -25,12 +27,12 @@ class Output extends Writable {
 
 for (const include of [false, true]) {
   test(`download review applies the provider default and preserves an explicit inclusion choice (${include})`, async context => {
-    const full: GenomeReference = {source: 'veupathdb', id: 'FungiDB-70_Synthetic',
+    const full: AccessionReference = {source: 'veupathdb', id: 'FungiDB-70_Synthetic',
       parameters: {site: 'FungiDB', release: 70, organism_abbreviation: 'Synthetic'}};
     const option = veupathdbProvider.downloadOptions![0]!;
-    const lookups: GenomeReference[] = [];
-    const records: GenomeReference[] = [];
-    const requests: GenomeReference[] = [];
+    const lookups: AccessionReference[] = [];
+    const records: AccessionReference[] = [];
+    const requests: AccessionReference[] = [];
     const registry = new GenomeProviderRegistry([{
       ...veupathdbProvider, fields: [], sites: undefined, search: undefined,
       lookupMetadata: async reference => { lookups.push(reference); return null; },
@@ -107,10 +109,10 @@ test('provider-declared sites precede search and share inline artifact selection
   const searches: [string, string | undefined][] = [];
   let requested: readonly string[] | undefined;
   let completed = false;
-  const reference: GenomeReference = {source: 'site-provider', id: 'south-17_example', parameters: {site: 'south', release: 17}};
+  const reference: AccessionReference = {source: 'site-provider', id: 'south-17_example', parameters: {site: 'south', release: 17}};
   const registry = new GenomeProviderRegistry([{
     ...ncbiProvider, id: 'site-provider', cacheDirectory: 'site-provider-cache', fields: [],
-    sites: [{id: 'north', label: 'north-marker'}, {id: 'south', label: 'south-marker'}],
+    sites: [{id: 'north', label: 'north-marker'}, {id: 'south', label: 'south-marker', description: 'site-description-marker'}],
     artifacts: fileKinds.map(kind => ({kind, label: `artifact-${kind}`})),
     validateReference: (id, parameters) => ({source: 'site-provider', id, parameters: parameters as Record<string, unknown>}),
     lookupMetadata: undefined,
@@ -130,8 +132,11 @@ test('provider-declared sites precede search and share inline artifact selection
   const press = async (key: string) => { await pressKey(input, key); await rendered(app); };
   await rendered(app);
   await press('\r');
+  assert.ok(output.output.includes('site-description-marker'));
   await press('\x1b[B');
+  output.output = '';
   await press('\r'); // The second declared site.
+  assert.ok(output.output.includes('site-description-marker'));
   await press('organism-query');
   await press('\t'); // Site row.
   await press('\t'); // Search action.

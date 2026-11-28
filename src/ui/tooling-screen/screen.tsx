@@ -1,6 +1,5 @@
 import React, {useState} from 'react';
-import {accessionSources} from '../../accessions/registry.js';
-import type {GenomeProviderRegistry} from '../../accessions/provider.js';
+import {accessionSources, type GenomeProviderRegistry} from '../../accessions/api.js';
 import {providerSettings, type ProviderSettings} from '../../tooling/provider-settings.js';
 import {TabBar} from '../components/tabs.js';
 import {ProvidersTab} from './providers-tab.js';
@@ -61,7 +60,7 @@ export function ToolingScreen({
   const [tab, setTab] = useState<'tools' | 'providers'>(initialProvider ? 'providers' : 'tools');
   const [selectedProvider, setSelectedProvider] = useState(initialProvider);
   const [helpProvider, setHelpProvider] = useState<string>();
-  const [editing, setEditing] = useState(initialProvider && registry.get(initialProvider).fields.length ? initialProvider : undefined);
+  const [editing, setEditing] = useState(initialProvider && registry.getProvider(initialProvider).fields.length ? initialProvider : undefined);
   const header = <TabBar tabs={[{id: 'tools', label: 'Tooling'}, {id: 'providers', label: 'Accession Providers'}]}
     activeId={tab} onChange={setTab} inputActive={inputActive && !editing && !helpProvider} />;
   useInput((input, key) => {
@@ -82,12 +81,12 @@ export function ToolingScreen({
   });
 
   if (helpProvider) {
-    const provider = registry.get(helpProvider);
+    const provider = registry.getProvider(helpProvider);
     return <MarkdownDocumentPage title={provider.label} load={() => readProviderDocuments(provider)}
       onClose={() => setHelpProvider(undefined)} back="Close help" inputActive={inputActive} />;
   }
   if (editing) {
-    return <ProviderForm provider={registry.get(editing)} settings={settings} inputActive={inputActive} onBack={() => setEditing(undefined)} />;
+    return <ProviderForm provider={registry.getProvider(editing)} settings={settings} inputActive={inputActive} onBack={() => setEditing(undefined)} />;
   }
   if (tab === 'providers') {
     return <ProvidersTab registry={registry} settings={settings} selectedId={selectedProvider} onSelect={setSelectedProvider}

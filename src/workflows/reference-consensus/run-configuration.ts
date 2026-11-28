@@ -1,15 +1,16 @@
-import {ncbiMetadata} from '../../accessions/provider/ncbi/index.js';
+import {
+  accessionSources,
+  selectedGenome,
+  conflictingCopiesMessage,
+  recordedCacheState,
+  type AccessionEntry,
+  readCatalogedAccessions,
+  type AccessionCatalogReader,
+} from '../../accessions/api.js';
 import {requireDownloadedGenome, type GenomeCacheMode} from '../genome-input.js';
 import {availableParallelism} from 'node:os';
 import {stat} from 'node:fs/promises';
 import {basename, resolve} from 'node:path';
-import {selectedGenome} from '../../accessions/selection.js';
-import {
-  conflictingCopiesMessage,
-  recordedCacheState,
-  type AccessionEntry,
-} from '../../accessions/catalog.js';
-import {readCatalogedAccessions, type AccessionCatalogReader} from '../../accessions/store.js';
 import {readPairs, type IsolateCatalog} from '../../isolates/catalog.js';
 import {resolveIlluminaPreprocessing} from '../../isolates/illumina/metadata.js';
 import type {SnapshotIsolate} from './snapshot.js';
@@ -292,13 +293,14 @@ function sameName(left: string, right: string): boolean {
   return comparable.length > 0 && comparable === comparableName(right);
 }
 
-/** Names the backbone's biological sample is known by: its NCBI strain, or a local file's name. */
+/** Names the backbone's biological sample is known by: its reported strain, or a local filename. */
 function backboneSampleNames(prepared: PreparedReferenceConsensusRun, inspection: RunInspection): string[] {
   const {backbone} = prepared.configuration.inputs;
   if (backbone.source === 'local') {
     return [basename(backbone.fasta).replace(/\.(fa|fasta|fna)(\.gz)?$/i, '')];
   }
-  const strain = backbone.reference.source === 'ncbi' ? ncbiMetadata(inspection.backboneEntry?.metadata ?? null)?.strain : undefined;
+  const entry = inspection.backboneEntry;
+  const strain = entry ? accessionSources.getProvider(entry.source).mapMetadata(entry.metadata).assembly.strain : undefined;
   return strain ? [strain] : [];
 }
 

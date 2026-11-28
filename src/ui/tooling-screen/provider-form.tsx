@@ -1,6 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {Text, useInput, useWindowSize} from 'ink';
-import type {GenomeProvider} from '../../accessions/provider.js';
+import type {AccessionProvider} from '../../accessions/api.js';
 import type {ProviderSettings} from '../../tooling/provider-settings.js';
 import {EditPage} from '../components/page.js';
 import {Section} from '../components/section.js';
@@ -12,7 +12,7 @@ import {readProviderDocuments, type DocumentsLoader} from '../../docs/documents.
 import {MarkdownDocumentPage} from '../components/markdown-document-page.js';
 
 export function ProviderForm({provider, settings, inputActive, onBack, loadHelp = () => readProviderDocuments(provider)}: {
-  provider: GenomeProvider;
+  provider: AccessionProvider;
   settings: ProviderSettings;
   inputActive: boolean;
   onBack: () => void;

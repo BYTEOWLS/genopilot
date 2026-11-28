@@ -23,7 +23,7 @@ export type GenomeStatistics = {
   scaffold_n50?: number;
 };
 
-export type GenomeAttribute = {id: string; label: string; value: string | number};
+export type GenomeAttribute = { id: string; label: string; value: string | number };
 
 /** Normalized projection of validated, persisted provider metadata; not a second cache. */
 export type GenomeMetadata = {
@@ -35,5 +35,5 @@ export type GenomeMetadata = {
 };
 
 export function emptyGenomeMetadata(): GenomeMetadata {
-  return {assembly: {}, statistics: {}, provider_attributes: []};
+  return { assembly: {}, statistics: {}, provider_attributes: [] };
 }

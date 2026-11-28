@@ -1,4 +1,4 @@
-import type {GenomeMetadata} from '../../accessions/metadata.js';
+import type {GenomeMetadata} from '../../accessions/api.js';
 import type {ParameterRow} from '../components/parameter-list.js';
 import {formatLocalDate, formatLocalDateTime} from '../utils.js';
 

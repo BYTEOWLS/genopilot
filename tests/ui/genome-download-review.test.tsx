@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import {PassThrough, Writable} from 'node:stream';
-import {stripVTControlCharacters} from 'node:util';
 import test, {type TestContext} from 'node:test';
 import React from 'react';
+import {PassThrough, Writable} from 'node:stream';
+import {stripVTControlCharacters} from 'node:util';
 import {render} from 'ink';
-import {GenomeProviderRegistry, type ProviderContext} from '../../src/accessions/provider.js';
+import {GenomeProviderRegistry} from '../../src/accessions/provider/provider.js';
+import type {ProviderContext} from '../../src/accessions/provider/provider-model.js';
 import {ncbiProvider} from '../../src/accessions/provider/ncbi/index.js';
 import type {AccessionEntry} from '../../src/accessions/catalog.js';
 import {DownloadForm} from '../../src/ui/accessions-screen/download-form.js';

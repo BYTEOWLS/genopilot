@@ -1,34 +1,37 @@
-import {createHash} from 'node:crypto';
-import {createReadStream} from 'node:fs';
-import {lstat, mkdir, readdir, readFile, realpath, rm, stat} from 'node:fs/promises';
-import {dirname, join, resolve} from 'node:path';
-import {pipeline} from 'node:stream/promises';
-import {accessionSources} from './registry.js';
-import {artifactFiles, fileKinds, referenceKey, type ArtifactDigests, type FileKind, type GenomeReference, type GenomeProviderRegistry} from './provider.js';
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { lstat, mkdir, readdir, readFile, realpath, rm, stat } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { accessionSources } from './registry.js';
 import {
-  type AccessionCatalog,
-  type AccessionEntry,
-  type CachedCopy,
-} from './catalog.js';
-
+  artifactFiles,
+  fileKinds,
+  type ArtifactDigests,
+  type FileKind,
+} from './provider/artifacts.js';
+import { referenceKey, type AccessionReference } from './provider/reference.js';
+import type { GenomeProviderRegistry } from './provider/provider.js';
+import type { AccessionCatalog, AccessionEntry, CachedCopy } from './catalog.js';
 
 // Fixed names shared by the cache writer and workflow resolver.
 const checksumsFileName = 'checksums.json';
 
 export type ScannedCopyState = 'verified' | 'incomplete' | 'checksum-invalid';
 
-export type ScannedCopy = GenomeReference & ArtifactDigests & {
-  /** The output root the copy was found in; a directory reached through two roots counts once. */
-  root: string;
-  /** Canonical directory path, so one directory reached through two roots is listed once. */
-  path: string;
-  state: ScannedCopyState;
-  /** Why an unverified copy is not trusted. */
-  problem?: string;
-  metadata: unknown;
-};
+export type ScannedCopy = AccessionReference &
+  ArtifactDigests & {
+    /** The output root the copy was found in; a directory reached through two roots counts once. */
+    root: string;
+    /** Canonical directory path, so one directory reached through two roots is listed once. */
+    path: string;
+    state: ScannedCopyState;
+    /** Why an unverified copy is not trusted. */
+    problem?: string;
+    metadata: unknown;
+  };
 
-export type IgnoredCacheEntry = {path: string; reason: string};
+export type IgnoredCacheEntry = { path: string; reason: string };
 
 export type CacheScan = {
   scannedAt: string;
@@ -38,18 +41,20 @@ export type CacheScan = {
   /** Entries in a cache that are neither verified nor damaged copies, with the reason. */
   ignored: IgnoredCacheEntry[];
   /** Roots whose cache directory exists but cannot be read. */
-  rootProblems: {root: string; message: string}[];
+  rootProblems: { root: string; message: string }[];
 };
 
 /** A scan that has not read anything yet, e.g. while the first one is still running. */
 export function emptyCacheScan(): CacheScan {
-  return {scannedAt: '', cacheDirectories: [], copies: [], ignored: [], rootProblems: []};
+  return { scannedAt: '', cacheDirectories: [], copies: [], ignored: [], rootProblems: [] };
 }
 
 export type CacheScanner = (roots: readonly string[]) => Promise<CacheScan>;
 
 function errorCode(error: unknown): string | undefined {
-  return typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : undefined;
+  return typeof error === 'object' && error !== null && 'code' in error
+    ? String(error.code)
+    : undefined;
 }
 
 function errorMessage(error: unknown): string {
@@ -58,7 +63,7 @@ function errorMessage(error: unknown): string {
 
 async function sha256File(path: string, signal?: AbortSignal): Promise<string> {
   const hash = createHash('sha256');
-  await pipeline(createReadStream(path), hash, {signal});
+  await pipeline(createReadStream(path), hash, { signal });
   return hash.digest('hex');
 }
 
@@ -122,29 +127,41 @@ async function readRecordedChecksums(
 
 /** Verify requested files; catalog discovery checks every recorded file by default. */
 export async function inspectCopy(
-  reference: GenomeReference,
+  reference: AccessionReference,
   root: string,
   directory: string,
   metadata: unknown = null,
-  {signal, kinds}: {signal?: AbortSignal; kinds?: readonly FileKind[]} = {},
+  { signal, kinds }: { signal?: AbortSignal; kinds?: readonly FileKind[] } = {},
 ): Promise<ScannedCopy> {
   signal?.throwIfAborted();
-  const base = {...reference, root, path: directory, metadata};
+  const base = { ...reference, root, path: directory, metadata };
   const recorded = await readRecordedChecksums(directory, kinds);
   if (typeof recorded === 'string') {
-    return {...base, state: 'incomplete', problem: recorded};
+    return { ...base, state: 'incomplete', problem: recorded };
   }
-  const files = fileKinds.filter(kind => recorded[kind]).map(kind => ({name: artifactFiles[kind], expected: recorded[kind]!}));
+  const files = fileKinds
+    .filter(kind => recorded[kind])
+    .map(kind => ({ name: artifactFiles[kind], expected: recorded[kind]! }));
   for (const file of files) {
     const path = join(directory, file.name);
     if (!(await isFile(path))) {
-      return {...base, state: 'incomplete', problem: `${file.name} is missing`};
+      return { ...base, state: 'incomplete', problem: `${file.name} is missing` };
     }
     if ((await sha256File(path, signal)) !== file.expected) {
-      return {...base, state: 'checksum-invalid', problem: `${file.name} does not match its recorded checksum`};
+      return {
+        ...base,
+        state: 'checksum-invalid',
+        problem: `${file.name} does not match its recorded checksum`,
+      };
     }
   }
-  return {...base, state: 'verified', ...Object.fromEntries(fileKinds.filter(kind => recorded[kind]).map(kind => [`${kind}_sha256`, recorded[kind]]))};
+  return {
+    ...base,
+    state: 'verified',
+    ...Object.fromEntries(
+      fileKinds.filter(kind => recorded[kind]).map(kind => [`${kind}_sha256`, recorded[kind]]),
+    ),
+  };
 }
 
 /** Removes repeated roots while keeping their order. */
@@ -161,7 +178,13 @@ export async function scanAccessionCaches(
   now: () => Date = () => new Date(),
   registry: GenomeProviderRegistry = accessionSources,
 ): Promise<CacheScan> {
-  const scan: CacheScan = {scannedAt: now().toISOString(), cacheDirectories: [], copies: [], ignored: [], rootProblems: []};
+  const scan: CacheScan = {
+    scannedAt: now().toISOString(),
+    cacheDirectories: [],
+    copies: [],
+    ignored: [],
+    rootProblems: [],
+  };
   const seen = new Set<string>();
   for (const root of uniqueRoots(roots)) {
     for (const provider of registry.list()) {
@@ -169,25 +192,35 @@ export async function scanAccessionCaches(
       scan.cacheDirectories.push(await realpath(cacheDirectory).catch(() => cacheDirectory));
       let entries;
       try {
-        entries = await readdir(cacheDirectory, {withFileTypes: true});
+        entries = await readdir(cacheDirectory, { withFileTypes: true });
       } catch (error) {
         if (errorCode(error) !== 'ENOENT') {
-          scan.rootProblems.push({root, message: errorMessage(error)});
+          scan.rootProblems.push({ root, message: errorMessage(error) });
         }
         continue;
       }
       for (const entry of entries.sort((left, right) => left.name.localeCompare(right.name))) {
         const directory = join(cacheDirectory, entry.name);
         if (entry.isSymbolicLink()) {
-          scan.ignored.push({path: directory, reason: 'is a symbolic link, which is not followed'});
+          scan.ignored.push({
+            path: directory,
+            reason: 'is a symbolic link, which is not followed',
+          });
           continue;
         }
         if (!entry.isDirectory() || entry.name.startsWith('.')) {
           continue;
         }
         try {
-          const record: unknown = JSON.parse(await readFile(join(directory, 'genome.json'), 'utf8'));
-          if (typeof record !== 'object' || record === null || !('reference' in record) || !('metadata' in record)) {
+          const record: unknown = JSON.parse(
+            await readFile(join(directory, 'genome.json'), 'utf8'),
+          );
+          if (
+            typeof record !== 'object' ||
+            record === null ||
+            !('reference' in record) ||
+            !('metadata' in record)
+          ) {
             throw new Error('Missing genome cache record.');
           }
           const reference = registry.validateReference(record.reference);
@@ -202,7 +235,7 @@ export async function scanAccessionCaches(
           seen.add(canonical);
           scan.copies.push(await inspectCopy(reference, root, canonical, record.metadata));
         } catch (error) {
-          scan.ignored.push({path: directory, reason: errorMessage(error)});
+          scan.ignored.push({ path: directory, reason: errorMessage(error) });
         }
       }
     }
@@ -211,7 +244,10 @@ export async function scanAccessionCaches(
 }
 
 function sameCopy(left: CachedCopy, right: CachedCopy): boolean {
-  return left.path === right.path && fileKinds.every(kind => left[`${kind}_sha256`] === right[`${kind}_sha256`]);
+  return (
+    left.path === right.path &&
+    fileKinds.every(kind => left[`${kind}_sha256`] === right[`${kind}_sha256`])
+  );
 }
 
 /**
@@ -224,7 +260,7 @@ function sameCopy(left: CachedCopy, right: CachedCopy): boolean {
 export function applyCacheScan(
   catalog: AccessionCatalog,
   scan: CacheScan,
-  {partial = false}: {partial?: boolean} = {},
+  { partial = false }: { partial?: boolean } = {},
 ): AccessionCatalog {
   const outsideScan = (copy: CachedCopy): boolean =>
     partial && !scan.cacheDirectories.some(directory => dirname(copy.path) === directory);
@@ -236,13 +272,20 @@ export function applyCacheScan(
     }
   }
   const copiesFor = (entry: AccessionEntry | undefined, key: string): CachedCopy[] =>
-    (verified.get(key) ?? []).map(copy => {
-      const next: CachedCopy = {
-        path: copy.path, verified_at: scan.scannedAt,
-        ...Object.fromEntries(fileKinds.filter(kind => copy[`${kind}_sha256`]).map(kind => [`${kind}_sha256`, copy[`${kind}_sha256`]])),
-      };
-      return entry?.cached_copies.find(previous => sameCopy(previous, next)) ?? next;
-    }).concat(entry?.cached_copies.filter(outsideScan) ?? [])
+    (verified.get(key) ?? [])
+      .map(copy => {
+        const next: CachedCopy = {
+          path: copy.path,
+          verified_at: scan.scannedAt,
+          ...Object.fromEntries(
+            fileKinds
+              .filter(kind => copy[`${kind}_sha256`])
+              .map(kind => [`${kind}_sha256`, copy[`${kind}_sha256`]]),
+          ),
+        };
+        return entry?.cached_copies.find(previous => sameCopy(previous, next)) ?? next;
+      })
+      .concat(entry?.cached_copies.filter(outsideScan) ?? [])
       .sort((left, right) => left.path.localeCompare(right.path));
 
   const accessions: AccessionEntry[] = catalog.accessions.map(entry => ({
@@ -255,22 +298,25 @@ export function applyCacheScan(
     if (!known.has(key)) {
       const copy = copies[0]!;
       accessions.push({
-        source: copy.source, id: copy.id, parameters: copy.parameters,
-        metadata: copy.metadata, cached_copies: copiesFor(undefined, key),
+        source: copy.source,
+        id: copy.id,
+        parameters: copy.parameters,
+        metadata: copy.metadata,
+        cached_copies: copiesFor(undefined, key),
       });
     }
   }
-  return {...catalog, accessions};
+  return { ...catalog, accessions };
 }
 
 /** Delete only this provider/ID, refusing symlinks and path traversal. */
 export async function deleteAccessionCaches(
   roots: readonly string[],
-  reference: GenomeReference,
+  reference: AccessionReference,
   registry: GenomeProviderRegistry = accessionSources,
 ): Promise<string[]> {
   const validated = registry.validateReference(reference);
-  const provider = registry.get(validated.source);
+  const provider = registry.getProvider(validated.source);
   const deleted: string[] = [];
   const seen = new Set<string>();
   for (const root of uniqueRoots(roots)) {
@@ -288,7 +334,10 @@ export async function deleteAccessionCaches(
     if (!details.isDirectory() || details.isSymbolicLink()) {
       throw new Error(`Refusing to delete ${directory}: it is not a directory.`);
     }
-    const [canonicalCache, canonicalDirectory] = await Promise.all([realpath(cacheDirectory), realpath(directory)]);
+    const [canonicalCache, canonicalDirectory] = await Promise.all([
+      realpath(cacheDirectory),
+      realpath(directory),
+    ]);
     if (canonicalDirectory !== join(canonicalCache, validated.id)) {
       throw new Error('Refusing to delete outside the provider cache.');
     }
@@ -301,10 +350,10 @@ export async function deleteAccessionCaches(
         throw new Error('Another genome cache writer holds this entry. Retry after it finishes.');
       }
       try {
-        await rm(canonicalDirectory, {recursive: true});
+        await rm(canonicalDirectory, { recursive: true });
         deleted.push(canonicalDirectory);
       } finally {
-        await rm(lock, {recursive: true, force: true});
+        await rm(lock, { recursive: true, force: true });
       }
     }
   }

@@ -1,14 +1,18 @@
-import {sameReference, type GenomeReference, type GenomeProviderRegistry, type GenomeDownloadProgress, type FileKind} from '../../accessions/provider.js';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
-import {Box, measureElement, Text, useInput, useWindowSize, type DOMElement} from 'ink';
-import {Alert, ProgressBar} from '@inkjs/ui';
-import {formatBytes} from '../../workflows/systems-check.js';
-import type {ScannedCopy} from '../../accessions/cache-discovery.js';
 import {
+  sameReference,
+  type AccessionReference,
+  type GenomeProviderRegistry,
+  type GenomeDownloadProgress,
+  type FileKind,
+  type ScannedCopy,
   recordedCacheState,
   type AccessionCatalog,
   type AccessionEntry,
-} from '../../accessions/catalog.js';
+} from '../../accessions/api.js';
+import {Box, measureElement, Text, useInput, useWindowSize, type DOMElement} from 'ink';
+import {Alert, ProgressBar} from '@inkjs/ui';
+import {formatBytes} from '../../workflows/systems-check.js';
 import {EditPage, SaveButton} from '../components/page.js';
 import {useHomeSuspension} from '../home-navigation.js';
 import {sanitizeTerminalText} from '../sanitize.js';
@@ -40,7 +44,7 @@ export function localFields(name: string, description: string): LocalAccessionFi
 /** Replaces only the local name and description of an existing entry. */
 export function withLocalFields(
   catalog: AccessionCatalog,
-  reference: GenomeReference,
+  reference: AccessionReference,
   fields: LocalAccessionFields,
 ): AccessionCatalog {
   return {
@@ -56,7 +60,7 @@ export function withLocalFields(
 }
 
 /** Shared genome details: edit catalog labels, or confirm a download after reviewing metadata. */
-export function AccessionForm({editing, registry, onSubmit, onCancel, inputActive, unverifiedCopies = [], downloadRoot, onSaveMetadata, progress, downloadArtifacts = [], onArtifactsChange, onReferenceChange, onDownload, onRefreshMetadata, onCancelMetadataRefresh, message, loadHelp = () => readProviderDocuments(registry.get(editing.source))}: {
+export function AccessionForm({editing, registry, onSubmit, onCancel, inputActive, unverifiedCopies = [], downloadRoot, onSaveMetadata, progress, downloadArtifacts = [], onArtifactsChange, onReferenceChange, onDownload, onRefreshMetadata, onCancelMetadataRefresh, message, loadHelp = () => readProviderDocuments(registry.getProvider(editing.source))}: {
   editing: AccessionEntry;
   loadHelp?: DocumentsLoader;
   /** A destination switches this form to read-only metadata review with a Download action. */
@@ -64,7 +68,7 @@ export function AccessionForm({editing, registry, onSubmit, onCancel, inputActiv
   onSaveMetadata?: (entry: AccessionEntry) => Promise<void>;
   downloadArtifacts?: readonly FileKind[];
   onArtifactsChange?: (kinds: readonly FileKind[]) => void;
-  onReferenceChange?: (reference: GenomeReference) => void;
+  onReferenceChange?: (reference: AccessionReference) => void;
   onDownload?: (signal: AbortSignal) => void | Promise<void>;
   message?: AccessionMessage;
   onRefreshMetadata?: () => Promise<void>;
@@ -78,7 +82,7 @@ export function AccessionForm({editing, registry, onSubmit, onCancel, inputActiv
 }): React.JSX.Element {
   const [showHelp, setShowHelp] = useState(false);
   const reviewing = downloadRoot !== undefined;
-  const provider = registry.get(editing.source);
+  const provider = registry.getProvider(editing.source);
   const artifacts = provider.artifacts;
   const options = onReferenceChange ? provider.downloadOptions ?? [] : [];
   const selectableRows: readonly DetailRow[] = reviewing
@@ -95,7 +99,7 @@ export function AccessionForm({editing, registry, onSubmit, onCancel, inputActiv
   const [name, setName] = useState(editing?.name ?? '');
   const [description, setDescription] = useState(editing?.description ?? '');
   const [selectedRow, setSelectedRow] = useState<DetailRow>(reviewing ? 'save' : 'name');
-  const metadata = registry.get(editing.source).mapMetadata(editing.metadata);
+  const metadata = registry.getProvider(editing.source).mapMetadata(editing.metadata);
   const sections = metadataSections(metadata);
   const [busy, setBusy] = useState<'saving' | 'metadata' | 'refreshing' | 'downloading'>();
   const downloadController = useRef<AbortController | undefined>(undefined);
@@ -282,7 +286,7 @@ export function AccessionForm({editing, registry, onSubmit, onCancel, inputActiv
             {reviewing ? <Box ref={reviewDestinationRef} flexDirection="column">
               <Section title="Download destination" marginTop={0}>
                 <ParameterList rows={[
-                  {id: 'provider', label: 'Provider', value: registry.get(editing.source).label},
+                  {id: 'provider', label: 'Provider', value: registry.getProvider(editing.source).label},
                   localRows[0]!, {id: 'root', label: 'Output root', value: downloadRoot},
                 ]} inputActive={false} labelWidth={labelWidth} />
               </Section>
@@ -313,8 +317,8 @@ export function AccessionForm({editing, registry, onSubmit, onCancel, inputActiv
             ))}
             {editing.metadata === null ? (
               <Section title="Provider metadata" marginTop={onArtifactsChange ? 1 : 0}>
-                <Text wrap="wrap">{sanitizeTerminalText(registry.get(editing.source).metadataSummary(editing.metadata))}</Text>
-                {reviewing && !registry.get(editing.source).lookupMetadata ? <Text wrap="wrap">This provider does not offer metadata lookup. Check the pinned reference before downloading.</Text> : null}
+                <Text wrap="wrap">{sanitizeTerminalText(registry.getProvider(editing.source).metadataSummary(editing.metadata))}</Text>
+                {reviewing && !registry.getProvider(editing.source).lookupMetadata ? <Text wrap="wrap">This provider does not offer metadata lookup. Check the pinned reference before downloading.</Text> : null}
               </Section>
             ) : null}
             {!reviewing ? (

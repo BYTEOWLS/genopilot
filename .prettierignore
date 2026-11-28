@@ -1,0 +1,5 @@
+dist/
+.parked-tests/
+pnpm-lock.yaml
+runtime/pixi.lock
+tests/fixtures/

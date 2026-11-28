@@ -7,27 +7,24 @@ import {
   type AccessionCacheDeleter,
   type CacheScan,
   type CacheScanner,
-} from '../../accessions/cache-discovery.js';
-import {accessionSources} from '../../accessions/registry.js';
-import type {GenomeProviderRegistry} from '../../accessions/provider.js';
-import {providerSettings, type ProviderSettings} from '../../tooling/provider-settings.js';
-import type {CatalogDownloader} from './download-form.js';
-
-import {
+  accessionSources,
+  type GenomeProviderRegistry,
   defaultOutputRoot,
   knownOutputRoots,
   refreshAccessionCaches,
   type AccessionCatalogLoader,
   type AccessionCatalogUpdater,
-} from '../../accessions/registration.js';
-import type {LoadedAccessionCatalog} from '../../accessions/store.js';
+  type LoadedAccessionCatalog,
+  type accessionGenomeView,
+} from '../../accessions/api.js';
+import {providerSettings, type ProviderSettings} from '../../tooling/provider-settings.js';
+import type {CatalogDownloader} from './download-form.js';
 import type {DirectoryReader} from '../components/path-browser.js';
 import {TabBar, type TabDefinition} from '../components/tabs.js';
 import {Page, type PageProps} from '../components/page.js';
 import {sanitizeTerminalText} from '../sanitize.js';
 import {AccessionsTab} from './accessions-tab.js';
 import {RootsTab} from './roots-tab.js';
-import type {accessionGenomeView} from '../../accessions/views.js';
 
 const defaultSettings = providerSettings();
 

@@ -1,8 +1,20 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Text, useInput, useWindowSize} from 'ink';
 import {Alert} from '@inkjs/ui';
-import {missingProviderFields, type GenomeProviderRegistry, type GenomeProvider, type GenomeReference, type ProviderContext, type GenomeResult, type GenomeDownloadProgress, type FileKind} from '../../accessions/provider.js';
-import {resolveGenomeCache, type GenomeCacheRequest, type VerifiedGenome} from '../../accessions/cache.js';
+import {
+  missingProviderFields,
+  type GenomeProviderRegistry,
+  type AccessionProvider,
+  type ProviderContext,
+  type GenomeResult,
+  type AccessionReference,
+  type GenomeDownloadProgress,
+  type FileKind,
+  resolveGenomeCache,
+  type GenomeCacheRequest,
+  type VerifiedGenome,
+  type AccessionEntry,
+} from '../../accessions/api.js';
 import {providerError, type ProviderSettings} from '../../tooling/provider-settings.js';
 import {Page, EditPage} from '../components/page.js';
 import {Section} from '../components/section.js';
@@ -11,7 +23,6 @@ import {TextField} from '../components/text-field.js';
 import {ParameterList} from '../components/parameter-list.js';
 import {useHomeSuspension} from '../home-navigation.js';
 import {sanitizeTerminalText} from '../sanitize.js';
-import type {AccessionEntry} from '../../accessions/catalog.js';
 import {AccessionForm} from './accession-form.js';
 import {readProviderDocuments, type DocumentsLoader} from '../../docs/documents.js';
 import {MarkdownDocumentPage} from '../components/markdown-document-page.js';
@@ -23,9 +34,9 @@ export function DownloadForm({registry, settings, outputRoot, inputActive, exist
   settings: ProviderSettings;
   outputRoot: string;
   inputActive: boolean;
-  existing?: GenomeReference;
+  existing?: AccessionReference;
   download?: CatalogDownloader;
-  loadHelp?: (provider: GenomeProvider) => ReturnType<DocumentsLoader>;
+  loadHelp?: (provider: AccessionProvider) => ReturnType<DocumentsLoader>;
   onRecord: (entry: AccessionEntry) => Promise<void>;
   onComplete: (genome: VerifiedGenome) => void;
   onCancel: () => void;
@@ -50,6 +61,7 @@ export function DownloadForm({registry, settings, outputRoot, inputActive, exist
   const controller = useRef<AbortController | undefined>(undefined);
   const {rows} = useWindowSize();
   const provider = providers[sourceIndex];
+  const selectedSite = provider?.sites?.find(item => item.id === site) ?? provider?.sites?.[0];
   const missing = provider && secrets ? missingProviderFields(provider, secrets) : [];
   const actions = ['id', ...(provider?.sites && !existing ? ['site'] : []), ...(missing.length ? ['configure'] : []), ...(provider?.search ? ['search'] : []), ...(provider?.browse ? ['browse'] : []), 'download'];
   useEffect(() => setSelected(value => Math.min(value, actions.length - 1)), [actions.length]);
@@ -66,7 +78,7 @@ export function DownloadForm({registry, settings, outputRoot, inputActive, exist
     }
     return () => { active = false; };
   }, [provider, settings, inputActive]);
-  const operate = async (action: 'download' | 'search' | 'browse', reference?: GenomeReference, confirmed = false): Promise<void> => {
+  const operate = async (action: 'download' | 'search' | 'browse', reference?: AccessionReference, confirmed = false): Promise<void> => {
     if (!provider || !secrets || busy || missing.length) {
       if (confirmed) {
         throw new Error('Provider settings are unavailable or required credentials are missing.');
@@ -185,7 +197,7 @@ export function DownloadForm({registry, settings, outputRoot, inputActive, exist
       onSubmit={async entry => operate('download', entry, true)} />;
   }
   if (stage !== 'form') {
-    const items = stage === 'providers' ? providers.map(item => item.label) : stage === 'sites' ? provider?.sites?.map(item => item.label) ?? [] : results.map(item => item.summary);
+    const items = stage === 'providers' ? providers.map(item => item.label) : stage === 'sites' ? provider?.sites?.map(item => [item.label, item.description].filter(Boolean).join(' · ')) ?? [] : results.map(item => item.summary);
     const index = stage === 'providers' ? sourceIndex : stage === 'sites' ? siteIndex : resultIndex;
     return <Page title={stage === 'providers' ? 'Choose provider' : stage === 'sites' ? 'Choose site' : 'Select genome'} shortcuts={['Enter — Select', '? — Help']} back="Cancel">
       <Section title={stage === 'providers' ? 'Accession Providers' : stage === 'sites' ? 'Supported sites' : 'Results'} marginTop={0}>
@@ -205,7 +217,7 @@ export function DownloadForm({registry, settings, outputRoot, inputActive, exist
         defaultValue={id} displayValue={id} onChange={setId} />
       <ParameterList rows={actions.slice(1, -1).map(action => ({id: action,
         label: action === 'site' ? 'Site' : action === 'configure' ? 'Configure provider' : action === 'search' ? 'Search' : 'Browse',
-        value: action === 'site' ? provider?.sites?.find(item => item.id === site)?.label ?? provider?.sites?.[0]?.label ?? '' : action === 'configure' ? 'Open Manage Tools' : 'Request results', choice: true,
+        value: action === 'site' ? [selectedSite?.label, selectedSite?.description].filter(Boolean).join(' · ') : action === 'configure' ? 'Open Manage Tools' : 'Request results', choice: true,
       }))} selectedId={actions[selected]} inputActive={inputActive && !busy} />
     </Section>
     {missing.length > 0 ? <Alert variant="warning">Required credentials are missing. Configure this provider before accessing remote files.</Alert> : null}

@@ -1,12 +1,16 @@
 import {resolve} from 'node:path';
-import {genomeSelection} from '../../accessions/selection.js';
+import {
+  genomeSelection,
+  scanAccessionCaches,
+  refreshAccessionCaches,
+  loadAccessionCatalog,
+  updateAccessionCatalog,
+  type AccessionCatalogReader,
+  accessionSources,
+} from '../../accessions/api.js';
 import {formatLocalDateTime} from '../utils.js';
 import React, {useEffect, useState} from 'react';
-import {scanAccessionCaches} from '../../accessions/cache-discovery.js';
-import {refreshAccessionCaches} from '../../accessions/registration.js';
-import {loadAccessionCatalog, updateAccessionCatalog, type AccessionCatalogReader} from '../../accessions/store.js';
 import {providerSettings} from '../../tooling/provider-settings.js';
-import {ncbiProvider} from '../../accessions/provider/ncbi/index.js';
 import {resolveToolingPaths} from '../../tooling/paths.js';
 import type {GenoPilotDetails} from '../../workflows/configuration-validation.js';
 import type {AnnotationTransferConfiguration} from '../../workflows/annotation-transfer/configuration.js';
@@ -55,7 +59,7 @@ export type GenomeCacheEntryFinder = (
 export type AccessionCacheRegistration = (outputRoot: string, currentDirectory: string) => Promise<string>;
 
 async function defaultNcbiApiKeyCheck(): Promise<boolean> {
-  return !!(await providerSettings().read(ncbiProvider))['api-key'];
+  return !!(await providerSettings().read(accessionSources.getProvider('ncbi')))['api-key'];
 }
 
 async function defaultRegisterAccessionCaches(outputRoot: string, currentDirectory: string): Promise<string> {

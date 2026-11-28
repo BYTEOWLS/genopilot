@@ -7,7 +7,7 @@ import type {ProgressIsolate} from '../../workflows/isolate-progress.js';
 import type {WorkflowParameterDefinition, WorkflowParameterOption} from '../../workflows/parameter-definitions.js';
 import {sanitizeTerminalText} from '../sanitize.js';
 import {AccessionField} from '../components/accession-field.js';
-import type {AccessionCatalogReader} from '../../accessions/store.js';
+import type {AccessionCatalogReader} from '../../accessions/api.js';
 import {
   IsolatesField,
   parseIsolateSelection,

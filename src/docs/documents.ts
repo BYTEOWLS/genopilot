@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import {basename, resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {packagedUrl} from '../package-root.js';
-import type {GenomeProvider} from '../accessions/provider.js';
+import type {AccessionProvider} from '../accessions/api.js';
 import {discoverPackagedWorkflows, type DiscoveredWorkflow} from '../workflows/discovery.js';
 import {documentTitle, parseMarkdown, type Block} from './markdown.js';
 
@@ -71,13 +71,13 @@ export function readGeneralDocuments(
 }
 
 /** Provider help follows the same filename convention for every registered provider. */
-export function providerDocumentName(provider: Pick<GenomeProvider, 'id'>): string {
+export function providerDocumentName(provider: Pick<AccessionProvider, 'id'>): string {
   return `provider-${provider.id}`;
 }
 
 /** Provider-specific guidance first, followed by shared catalog/download help. */
 export function readProviderDocuments(
-  provider: Pick<GenomeProvider, 'id'>,
+  provider: Pick<AccessionProvider, 'id'>,
   read: ReadText = readText,
   directory: URL = packagedDocsDirectory,
 ): Promise<Document[]> {

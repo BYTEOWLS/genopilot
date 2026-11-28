@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
+import test from 'node:test';
 import {createHash} from 'node:crypto';
 import {mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import test from 'node:test';
 import {emptyAccessionCatalog, validateAccessionCatalog, withAccession} from '../../src/accessions/catalog.js';
 import {applyCacheScan, deleteAccessionCaches, scanAccessionCaches} from '../../src/accessions/cache-discovery.js';
 import {loadAccessionCatalog, updateAccessionCatalog} from '../../src/accessions/store.js';
 import {accessionSources} from '../../src/accessions/registry.js';
 import {ncbiProvider} from '../../src/accessions/provider/ncbi/index.js';
-import {GenomeProviderRegistry, missingProviderFields, referenceKey} from '../../src/accessions/provider.js';
+import {GenomeProviderRegistry, missingProviderFields} from '../../src/accessions/provider/provider.js';
+import {referenceKey} from '../../src/accessions/provider/reference.js';
 
 const other = {...ncbiProvider, id: 'synthetic', cacheDirectory: 'synthetic-cache', validateReference(id: string, parameters: unknown) {
   return {...ncbiProvider.validateReference(id, parameters), source: 'synthetic'};
@@ -31,7 +32,7 @@ test('catalog identity, replacement, and discovery use the provider and ID pair'
   assert.throws(() => validateAccessionCatalog({...catalog, accessions: [{...entry(), parameters: {api_key: 'not-allowed'}}]}));
 
   for (const ref of [reference, second]) {
-    const directory = join(root, accessionSources.get(ref.source).cacheDirectory, ref.id);
+    const directory = join(root, accessionSources.getProvider(ref.source).cacheDirectory, ref.id);
     await mkdir(directory, {recursive: true});
     const fasta = `>synthetic\n${ref.source === 'ncbi' ? 'ACGT' : 'AAAA'}\n`;
     await writeFile(join(directory, 'genomic.fna'), fasta);
@@ -51,9 +52,9 @@ test('catalog identity, replacement, and discovery use the provider and ID pair'
 test('registry detects optional methods and validates declared secret fields', () => {
   const {lookupMetadata: _metadata, ...exactOnly} = ncbiProvider;
   const registry = new GenomeProviderRegistry([exactOnly]);
-  assert.equal(registry.get('ncbi').lookupMetadata, undefined);
-  assert.equal(registry.get('ncbi').search, undefined);
-  assert.equal(registry.get('ncbi').browse, undefined);
+  assert.equal(registry.getProvider('ncbi').lookupMetadata, undefined);
+  assert.equal(registry.getProvider('ncbi').search, undefined);
+  assert.equal(registry.getProvider('ncbi').browse, undefined);
   assert.equal(missingProviderFields(exactOnly, {}).length, 0);
   const required = {...exactOnly, fields: [{id: 'token', label: 'Token', kind: 'secret' as const, required: true}]};
   assert.equal(missingProviderFields(required, {}).length, 1);

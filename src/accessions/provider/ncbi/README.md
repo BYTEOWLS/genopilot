@@ -1,7 +1,6 @@
-# NCBI provider evidence
+# NCBI provider
 
-The Datasets REST download route and archive layout were checked with an exact,
-versioned assembly request:
+Versioned assembly accessions use the Datasets REST API; the API key is optional and sent only in headers. Metadata lookup uses `dataset_report`; downloads request selected annotation types:
 
 ```text
 GET /datasets/v2/genome/accession/{id}/download
@@ -15,25 +14,14 @@ ncbi_dataset/data/{id}/genomic.gff
 ncbi_dataset/data/{id}/protein.faa
 ```
 
-The API also returned `dataset_catalog.json`, `md5sum.txt`, and a README; these
-are not extracted. Only the requested assembly's files and its single report
-are accepted. Tests build small synthetic stored/deflated ZIPs and inject HTTP
-responses; no downloaded genome or key is kept as a fixture.
+- Accept only the requested assembly's selected files and exactly one matching report. Ignore other package members.
+- Proteins are independently selectable and stored as `proteins.faa`; missing requested proteins fail with deselection guidance. Missing GFF3 is reported as unavailable.
+- `zip.ts` supports classic/ZIP64 directories, ZIP64 member sizes even with classic end records, and streamed data descriptors. Enforce safe bounds and CRC checks.
+- Shared cache validation/publication applies; see `../../README.md`.
 
-A later live check reproduced the reported encoding error: even a roughly 11 MB
-package used `0xffffffff` member sizes with ZIP64 extra field `0x0001`, containing
-64-bit uncompressed and compressed sizes. Its end record remained classic.
-The shared downloader now successfully extracts and verifies that layout, including
-FASTA and GFF3, without keeping downloaded data in the repository. Synthetic tests
-also cover ZIP64 directories, streamed data descriptors, malformed/unsafe fields,
-CRC failures, and cancellation before publication.
+Tests in `tests/accessions/` use synthetic ZIPs and injected HTTP responses, covering selection, malformed archives, validation, cancellation, preservation, and reuse.
 
-Protein FASTA is independently selectable through `PROT_FASTA`. Only the exact assembly's `protein.faa` member is accepted; the shared cache stores it as `proteins.faa`, validates amino-acid FASTA, records its checksum, and supports protein-only/offline reuse and partial refresh. A missing requested protein member fails with an instruction to deselect proteins; ambiguous or invalid members never replace verified files. GFF3 availability remains independent.
-
-The official OpenAPI schema lists `PROT_FASTA`. A live protein-only request also confirmed the exact member path and amino-acid records; downloaded files were temporary and were not kept in the repository. Synthetic ZIP tests cover protein-only and combined requests, source-scoped selection, validation failures, checksums, preservation, and reuse.
-
-References:
+## API references
 
 - https://www.ncbi.nlm.nih.gov/datasets/docs/v2/api/rest-api/
 - https://github.com/ncbi/datasets/blob/master/datasets.openapi.yaml
-

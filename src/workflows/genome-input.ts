@@ -1,15 +1,18 @@
 import {basename} from 'node:path';
-import {accessionSources} from '../accessions/registry.js';
-import type {GenomeCacheRequest} from '../accessions/cache.js';
-import type {AccessionEntry} from '../accessions/catalog.js';
-import {sameReference, type GenomeReference} from '../accessions/provider.js';
+import {
+  accessionSources,
+  type GenomeCacheRequest,
+  type AccessionEntry,
+  sameReference,
+  type AccessionReference,
+} from '../accessions/api.js';
 import {isRecord, rejectUnknownFields, validateAbsolutePath, type ConfigurationValidationIssue} from './configuration-validation.js';
 
 type GenomeInputKind = 'fasta' | 'gff3';
 export type GenomeCacheMode = 'reuse' | 'refresh';
 export type RemoteGenomeInput = {
   source: 'remote';
-  reference: GenomeReference;
+  reference: AccessionReference;
   cache_mode: GenomeCacheMode;
   copy?: GenomeCacheRequest['copy'];
 };

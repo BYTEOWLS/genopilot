@@ -108,7 +108,7 @@ Shared-metadata verification: `pnpm test` passed (756 passing, one opt-in live t
 
 Read this file, the release README, repository instructions, `src/accessions/README.md`, and [API evidence](done_veupathdb-api-evidence.md) first. The guided workflow handoff is implemented: the full catalog supplies canonical provider references to both workflow draft builders and previous-run prefill. Continue with review or release preparation, not another NCBI-only picker refactor. Preserve the provider-independent resolver coverage, live provider checks, and pinned-runtime offline reuse tests.
 
-- Both catalog providers, the packaged resolver, and the guided workflow input pickers support provider/ID references with snapshotted parameters. `selection.ts` handles string-valued form state without exposing JSON in the field. `provider.ts` owns the contract; `cache.ts` owns staged downloads and required-file reuse; `cache-discovery.ts` uses provider/ID identity and requires `genome.json`.
+- Both catalog providers, the packaged resolver, and the guided workflow input pickers support provider/ID references with snapshotted parameters. `selection.ts` handles string-valued form state without exposing JSON in the field. `provider/provider-model.ts` owns the types and interfaces; `provider/provider.ts` owns registry and reference operations; `cache.ts` owns staged downloads and required-file reuse; `cache-discovery.ts` uses provider/ID identity and requires `genome.json`.
 - No migration or backward compatibility is wanted. The researcher cleared `runs/` and the accession catalog. Workflow configurations now use schema 2; incompatible configurations are rejected, not rewritten. Remote downloads publish the provider cache record.
 - Step 4 is implemented. `provider-settings.ts` stores secrets under provider/field IDs; the old NCBI key file and catalog key tab are removed, not migrated. Workflow setup notices and the existing execution path read the new storage. Third-provider tests cover registry-driven tooling/catalog selection, declared fields, and artifact checkboxes. Cache copies and `VerifiedGenome` now allow either FASTA or GFF3 independently; absence is not an unverified path or a checksum conflict. The installed-package check also consumes annotation-only files. Browser inspection still uses the existing verified-view path; its tests remain parked.
 - Step 5 now wires both workflows through `resolve_input.py` and `genome_source.copy_genome`, locating `dist/genome-source.js` relative to the packaged script and keeping the lease until copied bytes are verified and published. `src/workflows/genome-input.ts` owns remote-input validation and role-specific catalog snapshots. Managed execution exports `GENOPILOT_NODE_EXECUTABLE`; only the provider process reads credentials from secret storage. `scripts/verify-package.mjs` tests the installed resolver CLI and bridge from an unrelated directory. No Datasets CLI path remains.
@@ -143,6 +143,22 @@ Read this file, the release README, repository instructions, `src/accessions/REA
 - [x] Add `scripts/compare-genome-files.py`, a standalone standard-library utility for local FASTA/GFF/text comparisons, including gzip. Record raw SHA-256, missing/changed sequence IDs and headers, GFF row multiplicity, and bounded examples. No database, network calls, workflow changes, or package inclusion.
 - [x] Document normalization and memory limits in the root README. Compare exact sequence IDs and case; ignore FASTA wrapping/order, GFF comments/directives and row/attribute order. Compare embedded FASTA separately. This diagnoses file differences, not release identity or transfer-quality causation.
 - [x] Verify 11 synthetic script tests, full TypeScript tests (768 passing, one opt-in skip), Python discovery (208 tests, 44 optional skips), typecheck, build, and local packaging. Browser tests remain parked; no real reference files were read or modified.
+
+## Site descriptions follow-up
+
+- [x] Provider-declared site descriptions appear beside names in the chooser and selected-site field; providers without descriptions remain supported. No persisted data changes.
+
+## Provider organization follow-up
+
+- [x] Keep both provider entry modules focused on declarations and operation wiring. Extract reference handling, metadata projection, and downloads; separate VEuPathDB transport, sites, and discovery. Preserve provider contracts, entry exports, persisted formats, and transfer/cancellation behavior.
+- [x] Colocate provider-specific models and constants with their reference, metadata, fetching, ZIP, or discovery operations; remove both provider `model.ts` collections. Split shared reference, artifact, and download definitions from the provider contract and update callers without compatibility re-exports. Persisted formats and runtime behavior are unchanged.
+- [x] Update the code map and verify existing provider, cache, and consumer coverage with the full test suite, typecheck, build, and local packaging. No workflow assets or browser tests changed.
+
+## Accession API boundary follow-up
+
+- [x] Expose demonstrated cross-feature needs through `src/accessions/api.ts`; keep concrete providers internal. Migrate source consumers while allowing direct imports within accessions and implementation tests.
+- [x] Enforce resolved imports/re-exports, type imports, and literal dynamic imports/`require` calls, including expression-free templates, with `pnpm lint` locally and in CI. Cover TypeScript module extensions and filename-appropriate JSX parsing. Computed runtime paths are outside static enforcement. Verify rejected bypasses and allowed internal/public access.
+- [x] Consume the shared provider metadata projection for backbone strain warnings, including non-NCBI providers. Verify lint, full tests, typecheck, build, and local packaging; persisted formats and workflow assets are unchanged.
 
 ## Acceptance criteria
 

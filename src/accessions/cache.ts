@@ -1,36 +1,69 @@
-import {createHash, randomUUID} from 'node:crypto';
-import {createReadStream} from 'node:fs';
-import {copyFile, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile} from 'node:fs/promises';
-import {basename, dirname, join, resolve} from 'node:path';
-import {createInterface} from 'node:readline';
-import {inspectCopy} from './cache-discovery.js';
-import {accessionSources} from './registry.js';
-import {artifactFiles, fileKinds, missingProviderFields, type ArtifactPaths, type ArtifactDigests, type FileKind, type GenomeProviderRegistry, type GenomeReference, type ProviderContext} from './provider.js';
+import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import {
+  copyFile,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+import { inspectCopy } from './cache-discovery.js';
+import { accessionSources } from './registry.js';
+import {
+  artifactFiles,
+  fileKinds,
+  type ArtifactPaths,
+  type ArtifactDigests,
+  type FileKind,
+} from './provider/artifacts.js';
+import { missingProviderFields, type GenomeProviderRegistry } from './provider/provider.js';
+import type { AccessionReference } from './provider/reference.js';
+import type { ProviderContext } from './provider/provider-model.js';
 
 export type GenomeCacheRequest = {
-  reference: GenomeReference;
+  reference: AccessionReference;
   kinds: readonly FileKind[];
   root: string;
   mode: 'reuse' | 'refresh';
-  copy?: {path: string; fasta_sha256?: string; gff3_sha256?: string};
+  copy?: { path: string; fasta_sha256?: string; gff3_sha256?: string };
 };
-export type VerifiedGenome = ArtifactPaths & ArtifactDigests & {
-  reference: GenomeReference;
+export type VerifiedGenome = ArtifactPaths &
+  ArtifactDigests & {
+    reference: AccessionReference;
+    metadata: unknown;
+    facts: Record<string, unknown>;
+    originals?: Partial<Record<FileKind, string>>;
+    downloaded: boolean;
+    annotation: 'available' | 'unavailable' | 'not-requested';
+  };
+
+type CacheRecord = {
+  reference: AccessionReference;
   metadata: unknown;
   facts: Record<string, unknown>;
   originals?: Partial<Record<FileKind, string>>;
-  downloaded: boolean;
-  annotation: 'available' | 'unavailable' | 'not-requested';
+  annotation: VerifiedGenome['annotation'];
 };
 
-type CacheRecord = {reference: GenomeReference; metadata: unknown; facts: Record<string, unknown>; originals?: Partial<Record<FileKind, string>>; annotation: VerifiedGenome['annotation']};
-
 function artifactFacts(facts: Record<string, unknown>): Record<string, unknown> {
-  return typeof facts.artifacts === 'object' && facts.artifacts !== null && !Array.isArray(facts.artifacts)
-    ? facts.artifacts as Record<string, unknown> : {};
+  return typeof facts.artifacts === 'object' &&
+    facts.artifacts !== null &&
+    !Array.isArray(facts.artifacts)
+    ? (facts.artifacts as Record<string, unknown>)
+    : {};
 }
 
-function artifactResult(directory: string, kinds: readonly FileKind[], digests: ArtifactDigests): ArtifactPaths & ArtifactDigests {
+function artifactResult(
+  directory: string,
+  kinds: readonly FileKind[],
+  digests: ArtifactDigests,
+): ArtifactPaths & ArtifactDigests {
   const result: ArtifactPaths & ArtifactDigests = {};
   for (const kind of kinds) {
     const digest = digests[`${kind}_sha256`];
@@ -42,18 +75,33 @@ function artifactResult(directory: string, kinds: readonly FileKind[], digests: 
   return result;
 }
 
-async function verified(directory: string, request: GenomeCacheRequest, registry: GenomeProviderRegistry, signal: AbortSignal, allArtifacts = false): Promise<VerifiedGenome | undefined> {
+async function verified(
+  directory: string,
+  request: GenomeCacheRequest,
+  registry: GenomeProviderRegistry,
+  signal: AbortSignal,
+  allArtifacts = false,
+): Promise<VerifiedGenome | undefined> {
   try {
     if ((await lstat(directory)).isSymbolicLink()) {
       return undefined;
     }
-    const record = JSON.parse(await readFile(join(directory, 'genome.json'), 'utf8')) as CacheRecord;
+    const record = JSON.parse(
+      await readFile(join(directory, 'genome.json'), 'utf8'),
+    ) as CacheRecord;
     const reference = registry.validateReference(record.reference);
-    if (reference.source !== request.reference.source || reference.id !== request.reference.id || JSON.stringify(reference.parameters) !== JSON.stringify(request.reference.parameters)) {
+    if (
+      reference.source !== request.reference.source ||
+      reference.id !== request.reference.id ||
+      JSON.stringify(reference.parameters) !== JSON.stringify(request.reference.parameters)
+    ) {
       return undefined;
     }
-    registry.get(reference.source).validateMetadata(record.metadata);
-    const copy = await inspectCopy(reference, request.root, directory, record.metadata, {signal, ...(allArtifacts ? {} : {kinds: request.kinds})});
+    registry.getProvider(reference.source).validateMetadata(record.metadata);
+    const copy = await inspectCopy(reference, request.root, directory, record.metadata, {
+      signal,
+      ...(allArtifacts ? {} : { kinds: request.kinds }),
+    });
     if (copy.state !== 'verified') {
       return undefined;
     }
@@ -61,20 +109,41 @@ async function verified(directory: string, request: GenomeCacheRequest, registry
       const original = record.originals?.[kind];
       if (original !== undefined) {
         const originalDirectory = await lstat(join(directory, 'original'));
-        if (!originalDirectory.isDirectory() || originalDirectory.isSymbolicLink()
-          || await validateFile(join(directory, 'original', artifactFiles[kind]), kind, signal) !== original) {
+        if (
+          !originalDirectory.isDirectory() ||
+          originalDirectory.isSymbolicLink() ||
+          (await validateFile(join(directory, 'original', artifactFiles[kind]), kind, signal)) !==
+            original
+        ) {
           return undefined;
         }
       }
     }
-    if (request.copy && ((request.kinds.includes('fasta') && copy.fasta_sha256 !== request.copy.fasta_sha256) || (request.kinds.includes('gff3') && copy.gff3_sha256 !== request.copy.gff3_sha256))) {
+    if (
+      request.copy &&
+      ((request.kinds.includes('fasta') && copy.fasta_sha256 !== request.copy.fasta_sha256) ||
+        (request.kinds.includes('gff3') && copy.gff3_sha256 !== request.copy.gff3_sha256))
+    ) {
       return undefined;
     }
-    if (!allArtifacts && request.kinds.includes('gff3') && !copy.gff3_sha256 && record.annotation !== 'unavailable') {
+    if (
+      !allArtifacts &&
+      request.kinds.includes('gff3') &&
+      !copy.gff3_sha256 &&
+      record.annotation !== 'unavailable'
+    ) {
       return undefined;
     }
-    return {reference, ...artifactResult(directory, allArtifacts ? fileKinds : request.kinds, copy),
-      metadata: record.metadata, facts: record.facts, originals: record.originals, annotation: allArtifacts || request.kinds.includes('gff3') ? record.annotation : 'not-requested', downloaded: false};
+    return {
+      reference,
+      ...artifactResult(directory, allArtifacts ? fileKinds : request.kinds, copy),
+      metadata: record.metadata,
+      facts: record.facts,
+      originals: record.originals,
+      annotation:
+        allArtifacts || request.kinds.includes('gff3') ? record.annotation : 'not-requested',
+      downloaded: false,
+    };
   } catch {
     signal.throwIfAborted();
     return undefined;
@@ -87,9 +156,9 @@ async function validateFile(path: string, kind: FileKind, signal: AbortSignal): 
     throw new Error('Provider output must be a regular file.');
   }
   const hash = createHash('sha256');
-  const stream = createReadStream(path, {signal});
+  const stream = createReadStream(path, { signal });
   stream.on('data', chunk => hash.update(chunk));
-  const lines = createInterface({input: stream, crlfDelay: Infinity});
+  const lines = createInterface({ input: stream, crlfDelay: Infinity });
   let header = false;
   let sequence = false;
   try {
@@ -105,9 +174,19 @@ async function validateFile(path: string, kind: FileKind, signal: AbortSignal): 
           }
           header = true;
           sequence = false;
-        } else if (!header || !(kind === 'proteins' ? /^[A-Za-z*]+$/ : kind === 'transcripts'
-          ? /^[ACGTRYSWKMBDHVNUacgtryswkmbdhvnu]+$/ : /^[ACGTRYSWKMBDHVNacgtryswkmbdhvn]+$/).test(line)) {
-          throw new Error(`Provider returned invalid ${kind === 'proteins' ? 'protein' : 'nucleotide'} FASTA.`);
+        } else if (
+          !header ||
+          !(
+            kind === 'proteins'
+              ? /^[A-Za-z*]+$/
+              : kind === 'transcripts'
+                ? /^[ACGTRYSWKMBDHVNUacgtryswkmbdhvnu]+$/
+                : /^[ACGTRYSWKMBDHVNacgtryswkmbdhvn]+$/
+          ).test(line)
+        ) {
+          throw new Error(
+            `Provider returned invalid ${kind === 'proteins' ? 'protein' : 'nucleotide'} FASTA.`,
+          );
         } else {
           sequence = true;
         }
@@ -126,7 +205,11 @@ async function validateFile(path: string, kind: FileKind, signal: AbortSignal): 
 }
 
 /** Catalog resolution returns facts; workflow consumers must use withGenomeCache. */
-export async function resolveGenomeCache(request: GenomeCacheRequest, context: ProviderContext, registry: GenomeProviderRegistry = accessionSources): Promise<VerifiedGenome> {
+export async function resolveGenomeCache(
+  request: GenomeCacheRequest,
+  context: ProviderContext,
+  registry: GenomeProviderRegistry = accessionSources,
+): Promise<VerifiedGenome> {
   return withGenomeCache(request, context, async genome => genome, registry);
 }
 
@@ -139,9 +222,14 @@ export async function withGenomeCache<T>(
 ): Promise<T> {
   const reference = registry.validateReference(request.reference);
   // Compare provider-canonical parameters, not the caller's YAML/JSON key ordering.
-  request = {...request, reference};
-  const provider = registry.get(reference.source);
-  if (!['reuse', 'refresh'].includes(request.mode) || request.kinds.length === 0 || request.kinds.some(kind => !provider.artifacts.some(artifact => artifact.kind === kind)) || new Set(request.kinds).size !== request.kinds.length) {
+  request = { ...request, reference };
+  const provider = registry.getProvider(reference.source);
+  if (
+    !['reuse', 'refresh'].includes(request.mode) ||
+    request.kinds.length === 0 ||
+    request.kinds.some(kind => !provider.artifacts.some(artifact => artifact.kind === kind)) ||
+    new Set(request.kinds).size !== request.kinds.length
+  ) {
     throw new Error('Invalid genome cache mode or requested files.');
   }
   context.signal.throwIfAborted();
@@ -152,21 +240,28 @@ export async function withGenomeCache<T>(
   }
   // Cross-root readers lock the source cache, not the run's output root.
   const lockParent = request.copy ? dirname(resolve(request.copy.path)) : cache;
-  await mkdir(lockParent, {recursive: true});
+  await mkdir(lockParent, { recursive: true });
   const canonicalCache = await realpath(lockParent);
   const lock = join(canonicalCache, `.${reference.id}.lock`);
   try {
     await mkdir(lock);
   } catch {
-    throw new Error('Another genome cache reader or writer holds this entry. Retry after it finishes.');
+    throw new Error(
+      'Another genome cache reader or writer holds this entry. Retry after it finishes.',
+    );
   }
   let staging: string | undefined;
   let backup: string | undefined;
   try {
     context.signal.throwIfAborted();
     if (request.mode === 'reuse') {
-      context.onProgress?.({phase: 'verifying'});
-      const existing = await verified(request.copy?.path ?? destination, request, registry, context.signal);
+      context.onProgress?.({ phase: 'verifying' });
+      const existing = await verified(
+        request.copy?.path ?? destination,
+        request,
+        registry,
+        context.signal,
+      );
       context.signal.throwIfAborted();
       if (existing) {
         return await consume(existing);
@@ -181,11 +276,18 @@ export async function withGenomeCache<T>(
     staging = await mkdtemp(join(canonicalCache, `.${reference.id}-staging-`));
     const result = await provider.download(reference, request.kinds, staging, context);
     const filenames = artifactFiles;
-    if ([...Object.keys(result.files), ...Object.keys(result.originals ?? {})].some(kind => !fileKinds.includes(kind as FileKind))) {
+    if (
+      [...Object.keys(result.files), ...Object.keys(result.originals ?? {})].some(
+        kind => !fileKinds.includes(kind as FileKind),
+      )
+    ) {
       throw new Error('Provider returned an unknown artifact.');
     }
     for (const kind of fileKinds) {
-      if (result.files[kind] !== undefined && (result.files[kind] !== filenames[kind] || !request.kinds.includes(kind))) {
+      if (
+        result.files[kind] !== undefined &&
+        (result.files[kind] !== filenames[kind] || !request.kinds.includes(kind))
+      ) {
         throw new Error('Provider returned an unexpected or unrequested genome artifact.');
       }
     }
@@ -195,23 +297,34 @@ export async function withGenomeCache<T>(
     if (request.kinds.some(kind => kind !== 'gff3' && !result.files[kind])) {
       throw new Error('Provider returned no requested FASTA artifact.');
     }
-    if (request.kinds.includes('gff3') && !result.files.gff3 && result.annotation !== 'unavailable') {
+    if (
+      request.kinds.includes('gff3') &&
+      !result.files.gff3 &&
+      result.annotation !== 'unavailable'
+    ) {
       throw new Error('Provider did not establish whether the requested annotation is available.');
     }
     if (!fileKinds.some(kind => result.files[kind])) {
-      throw new Error('The selected artifacts are unavailable. The previous verified files are unchanged.');
+      throw new Error(
+        'The selected artifacts are unavailable. The previous verified files are unchanged.',
+      );
     }
     provider.validateMetadata(result.metadata);
-    context.onProgress?.({phase: 'verifying'});
+    context.onProgress?.({ phase: 'verifying' });
     // Retain verified, unselected artifacts rather than treating an unchecked box as deletion.
     const previous: Partial<Record<FileKind, VerifiedGenome>> = {};
-    for (const {kind} of provider.artifacts) {
-      const copy = await verified(destination, {...request, copy: undefined, kinds: [kind]}, registry, context.signal);
+    for (const { kind } of provider.artifacts) {
+      const copy = await verified(
+        destination,
+        { ...request, copy: undefined, kinds: [kind] },
+        registry,
+        context.signal,
+      );
       if (copy) {
         previous[kind] = copy;
       }
     }
-    const files = {...result.files};
+    const files = { ...result.files };
     const preserved: Partial<Record<FileKind, string>> = {};
     for (const kind of fileKinds) {
       const artifact = previous[kind];
@@ -223,7 +336,7 @@ export async function withGenomeCache<T>(
     }
     // Derived files keep their original evidence and per-artifact facts across partial refreshes.
     const originals: Partial<Record<FileKind, string>> = {};
-    const perArtifact = {...artifactFacts(result.facts)};
+    const perArtifact = { ...artifactFacts(result.facts) };
     for (const kind of fileKinds) {
       const expected = `original/${filenames[kind]}`;
       const supplied = result.originals?.[kind];
@@ -234,10 +347,10 @@ export async function withGenomeCache<T>(
       if (previousOriginal) {
         const sourceDirectory = dirname(previous[kind]![kind]!);
         const source = join(sourceDirectory, expected);
-        if (await validateFile(source, kind, context.signal) !== previousOriginal) {
+        if ((await validateFile(source, kind, context.signal)) !== previousOriginal) {
           throw new Error('Original artifact evidence no longer matches its checksum.');
         }
-        await mkdir(join(staging, 'original'), {recursive: true});
+        await mkdir(join(staging, 'original'), { recursive: true });
         await copyFile(source, join(staging, expected));
       }
       if (supplied || previousOriginal) {
@@ -253,7 +366,10 @@ export async function withGenomeCache<T>(
         }
       }
     }
-    const facts = {...result.facts, ...(Object.keys(perArtifact).length ? {artifacts: perArtifact} : {})};
+    const facts = {
+      ...result.facts,
+      ...(Object.keys(perArtifact).length ? { artifacts: perArtifact } : {}),
+    };
     const checksums: Partial<Record<FileKind, string>> = {};
     for (const kind of fileKinds) {
       if (files[kind]) {
@@ -263,17 +379,41 @@ export async function withGenomeCache<T>(
         }
       }
     }
-    if (fileKinds.some(kind => kind !== 'fasta' && preserved[kind]) && previous.fasta?.fasta_sha256 && checksums.fasta !== previous.fasta.fasta_sha256) {
-      throw new Error('The pinned genome sequence changed. Refresh sequence and annotation together, including any preserved proteins, transcripts, or CDS.');
+    if (
+      fileKinds.some(kind => kind !== 'fasta' && preserved[kind]) &&
+      previous.fasta?.fasta_sha256 &&
+      checksums.fasta !== previous.fasta.fasta_sha256
+    ) {
+      throw new Error(
+        'The pinned genome sequence changed. Refresh sequence and annotation together, including any preserved proteins, transcripts, or CDS.',
+      );
     }
-    const annotation = result.annotation === 'not-requested' ? previous.gff3?.annotation ?? 'not-requested' : result.annotation;
-    await writeFile(join(staging, 'checksums.json'), JSON.stringify(checksums), {flag: 'wx', mode: 0o600});
-    await writeFile(join(staging, 'genome.json'), JSON.stringify({reference, metadata: result.metadata, facts, annotation, ...(Object.keys(originals).length ? {originals} : {})}), {flag: 'wx', mode: 0o600});
-    if (!(await verified(staging, {...request, copy: undefined}, registry, context.signal, true))) {
+    const annotation =
+      result.annotation === 'not-requested'
+        ? (previous.gff3?.annotation ?? 'not-requested')
+        : result.annotation;
+    await writeFile(join(staging, 'checksums.json'), JSON.stringify(checksums), {
+      flag: 'wx',
+      mode: 0o600,
+    });
+    await writeFile(
+      join(staging, 'genome.json'),
+      JSON.stringify({
+        reference,
+        metadata: result.metadata,
+        facts,
+        annotation,
+        ...(Object.keys(originals).length ? { originals } : {}),
+      }),
+      { flag: 'wx', mode: 0o600 },
+    );
+    if (
+      !(await verified(staging, { ...request, copy: undefined }, registry, context.signal, true))
+    ) {
       throw new Error('Staged genome failed checksum verification.');
     }
     context.signal.throwIfAborted();
-    context.onProgress?.({phase: 'publishing'});
+    context.onProgress?.({ phase: 'publishing' });
     context.signal.throwIfAborted();
     try {
       const old = await lstat(destination);
@@ -283,7 +423,12 @@ export async function withGenomeCache<T>(
       backup = join(canonicalCache, `.${reference.id}-previous-${randomUUID()}`);
       await rename(destination, backup);
     } catch (error) {
-      if (!(typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT')) {
+      if (!(
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'ENOENT'
+      )) {
         throw error;
       }
     }
@@ -298,17 +443,31 @@ export async function withGenomeCache<T>(
       }
       throw error;
     }
-    const value: VerifiedGenome = {reference,
-      ...artifactResult(destination, request.kinds, Object.fromEntries(fileKinds.filter(kind => checksums[kind]).map(kind => [`${kind}_sha256`, checksums[kind]]))),
-      metadata: result.metadata, facts, originals, annotation: result.annotation, downloaded: true};
+    const value: VerifiedGenome = {
+      reference,
+      ...artifactResult(
+        destination,
+        request.kinds,
+        Object.fromEntries(
+          fileKinds
+            .filter(kind => checksums[kind])
+            .map(kind => [`${kind}_sha256`, checksums[kind]]),
+        ),
+      ),
+      metadata: result.metadata,
+      facts,
+      originals,
+      annotation: result.annotation,
+      downloaded: true,
+    };
     if (backup) {
-      await rm(backup, {recursive: true, force: true}).catch(() => {});
+      await rm(backup, { recursive: true, force: true }).catch(() => {});
     }
     return await consume(value);
   } finally {
     if (staging) {
-      await rm(staging, {recursive: true, force: true});
+      await rm(staging, { recursive: true, force: true });
     }
-    await rm(lock, {recursive: true, force: true});
+    await rm(lock, { recursive: true, force: true });
   }
 }

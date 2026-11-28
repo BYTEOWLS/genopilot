@@ -2,9 +2,13 @@ import {requireDownloadedGenome, type GenomeCacheMode} from '../genome-input.js'
 import {availableParallelism} from 'node:os';
 import {stat} from 'node:fs/promises';
 import {resolve} from 'node:path';
-import {selectedGenome} from '../../accessions/selection.js';
-import {conflictingCopiesMessage, recordedCacheState} from '../../accessions/catalog.js';
-import {readCatalogedAccessions, type AccessionCatalogReader} from '../../accessions/store.js';
+import {
+  selectedGenome,
+  conflictingCopiesMessage,
+  recordedCacheState,
+  readCatalogedAccessions,
+  type AccessionCatalogReader,
+} from '../../accessions/api.js';
 import {
   buildRunId,
   checkReadableFile,
