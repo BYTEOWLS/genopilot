@@ -18,6 +18,10 @@ Keep the implementation deliberately small and changeable:
 - Do not build a dynamic plugin system until another real workflow requires one.
 - Generalize or decouple only after a concrete second use demonstrates the boundary.
 
+## Sequence comparison extension
+
+[Annotation sequence comparison](../annotation-sequence-comparison/concept.md) owns the expanded all-coding-gene list, sequence readers, and TUI comparisons. It supersedes the earlier slices' extraction/display exclusions and extends the alpha result contract in place; workflow version remains 1.
+
 ## Implemented state
 
 The annotation-transfer workflow now ends with:

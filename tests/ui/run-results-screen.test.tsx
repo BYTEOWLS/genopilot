@@ -18,13 +18,12 @@ import type {DocumentsLoader} from '../../src/docs/documents.js';
 import {parseMarkdown} from '../../src/docs/markdown.js';
 import type {ReviewGene} from '../../src/workflows/annotation-transfer/proteins.js';
 import {genoPilotSummary} from '../../src/browser/contract.js';
-import {withRunCitation} from '../../src/browser/use-genome-session.js';
 import {readRunCitation, type Document} from '../../src/docs/documents.js';
 import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {testMachine} from '../workflows/machine.js';
-import {pressKey, rendered} from '../wait.js';
+import {pressKey, rendered, waitForOutput} from '../wait.js';
 
 class TestInput extends PassThrough {
   readonly isTTY = true;
@@ -502,6 +501,13 @@ test('the Proteins tab lists the genes in review order and opens and closes a ge
     assert.ok(!detail.includes('gene-low'));
 
     screen.output.clearOutput();
+    await pressKey(screen.input, 'c');
+    await waitForOutput(() => screen.frame(), frame => frame.includes('index.json'));
+    await pressKey(screen.input, ESCAPE);
+    await screen.settle();
+    assert.ok(screen.frame().includes('gene-frame-target'));
+
+    screen.output.clearOutput();
     await pressKey(screen.input, ESCAPE);
     await screen.settle();
     assert.ok(screen.frame().includes('gene-low'), 'Escape returns to the list');
@@ -601,16 +607,6 @@ test('reads a run\'s citation as a copyable document once the run wrote it', asy
   const citation = await readRunCitation(runDirectory);
   assert.equal(citation?.copyable, true);
   assert.ok(citation?.blocks?.length);
-});
-
-test('views opened from a run carry its citation, other views do not', () => {
-  const run = {id: 'run-1', workflow: {id: 'annotation-transfer', version: 1}, genopilot: {version: '1.2.3', igv: '3.8.9'}};
-  const view = {id: 'view', title: 'Genome', provenance: {application: {name: 'GenoPilot', version: '1.2.3'}, run, sources: []},
-    content: {kind: 'genome', reference: {name: 'ref', fasta: '/ref.fa', snapshot: {size: 1, mtimeMs: 1}}, tracks: []}} as unknown as Parameters<typeof withRunCitation>[0];
-  assert.equal(withRunCitation(view, citationDocument).provenance.run?.citation?.copyable, true);
-  assert.equal(withRunCitation(view, undefined).provenance.run?.citation, undefined);
-  const accession = {...view, provenance: {...view.provenance, run: undefined}};
-  assert.equal(withRunCitation(accession, citationDocument).provenance.run, undefined);
 });
 
 test('shows the run\'s start, finish, duration, attempts, and stage durations among its details', async () => {

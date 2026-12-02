@@ -1,7 +1,7 @@
 import {stat} from 'node:fs/promises';
 import {dirname} from 'node:path';
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {Box, Text, useInput, useWindowSize} from 'ink';
+import {Box, Text, useBoxMetrics, useInput, useWindowSize, type DOMElement} from 'ink';
 import {Alert} from '@inkjs/ui';
 import {LiveOutputBuffer} from '../../live-output.js';
 import {
@@ -28,6 +28,7 @@ import {RunResultsScreen, type CohortRerun} from '../run-results-screen/screen.j
 import {mutedColor} from '../theme.js';
 import {useTerminalTitle, type TerminalTitleStatus} from '../terminal-title.js';
 import {useHomeSuspension} from '../home-navigation.js';
+import {useExitCleanup} from '../exit-cleanup.js';
 import {Page} from '../components/page.js';
 import {Section} from '../components/section.js';
 import {IsolateProgressList, isolateProgressHeight} from './isolate-progress-list.js';
@@ -50,6 +51,7 @@ const minimumVisibleLogLines = 5;
 export type WorkflowProgressStage = {
   id: string;
   label: string;
+  description?: string;
   rules?: readonly string[];
   per_isolate?: WorkflowStage['per_isolate'];
 };
@@ -81,9 +83,21 @@ function StageProgressList({progress}: {progress: RunProgress}): React.JSX.Eleme
       {progress.stages.map(stage => {
         const {marker, color} = stateMarkers[stage.state];
         return (
-          <Text key={stage.id} color={stage.state === 'pending' ? mutedColor : color}>
-            {marker} {sanitizeTerminalText(stage.label.padEnd(width))} {stageDetail(stage)}
-          </Text>
+          <Box key={stage.id} flexDirection="column">
+            <Box>
+              <Box width={width + 2} flexShrink={1}>
+                <Text color={stage.state === 'pending' ? mutedColor : color} wrap="truncate">
+                  {marker} {sanitizeTerminalText(stage.label)}
+                </Text>
+              </Box>
+              <Box flexShrink={0} paddingLeft={1}><Text color={color}>{stageDetail(stage)}</Text></Box>
+            </Box>
+            {(stage.state === 'running' || stage.state === 'failed') && stage.description?.trim() && stage.description.trim() !== stage.label.trim() ? (
+              <Box paddingLeft={2}>
+                <Text color={mutedColor}>{sanitizeTerminalText(stage.description.trim())}</Text>
+              </Box>
+            ) : null}
+          </Box>
         );
       })}
       <Text color={mutedColor}>
@@ -304,6 +318,11 @@ export function WorkflowExecutionScreen<R extends WorkflowRun>({
   // run directory gets its own timestamped log files instead of colliding with the first.
   const [attempt, setAttempt] = useState(0);
   const abortController = useRef<AbortController | undefined>(undefined);
+  const pendingRun = useRef<Promise<void> | undefined>(undefined);
+  useExitCleanup(async () => {
+    abortController.current?.abort();
+    await pendingRun.current;
+  });
   const liveOutput = useRef<LiveOutputBuffer | undefined>(undefined);
   // Read from callbacks that must not be re-created when a caller passes fresh literals.
   const stagesRef = useRef(stages);
@@ -324,6 +343,8 @@ export function WorkflowExecutionScreen<R extends WorkflowRun>({
   const prepareRunRef = useRef(prepareRun);
   prepareRunRef.current = prepareRun;
   const {rows: terminalRows, columns: terminalColumns} = useWindowSize();
+  const stageProgressRef = useRef<DOMElement>(null);
+  const stageProgressMetrics = useBoxMetrics(stageProgressRef);
   // Isolate rows share the screen with the log; beyond a quarter of it, the busiest are shown.
   const maximumIsolateRows = Math.max(3, Math.floor(terminalRows / 4));
   const preparedRuns = useMemo(
@@ -448,7 +469,7 @@ export function WorkflowExecutionScreen<R extends WorkflowRun>({
         stages: stageSeconds(events, stagesRef.current, endedAt),
       }).catch(() => undefined);
     };
-    startOffset.then(offset => {
+    pendingRun.current = startOffset.then(offset => {
       eventOffset.current = offset;
       firstEventOffset = offset;
       return executeRun(
@@ -610,7 +631,7 @@ export function WorkflowExecutionScreen<R extends WorkflowRun>({
     terminalRows - reservedChromeLines -
       // Only an execution shows stage and isolate progress; a dry run gives its rows to the log.
       ((screen.state === 'running' || screen.state === 'finished') && screen.run.eventsPath
-        ? progress.stages.length + isolateProgressHeight(isolateProgress.length, maximumIsolateRows)
+        ? stageProgressMetrics.height + isolateProgressHeight(isolateProgress.length, maximumIsolateRows)
         : 0),
   );
   // Scrolling is clamped to what is actually behind the window, so the view can never be
@@ -763,7 +784,7 @@ export function WorkflowExecutionScreen<R extends WorkflowRun>({
         <Text bold color="cyan">Running {sanitizeTerminalText(label.toLowerCase())}…</Text>
       )}
       <ElapsedTime startedAt={screen.startedAt} {...(finished ? {endedAt: screen.endedAt} : {})} />
-      {screen.run.eventsPath ? <StageProgressList progress={progress} /> : null}
+      {screen.run.eventsPath ? <Box ref={stageProgressRef} flexDirection="column"><StageProgressList progress={progress} /></Box> : null}
       {screen.run.eventsPath ? (
         <IsolateProgressList isolates={isolateProgress} maximumRows={maximumIsolateRows} width={terminalColumns} />
       ) : null}

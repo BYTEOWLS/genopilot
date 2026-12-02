@@ -482,7 +482,7 @@ export async function readAnnotationTransferResult(
   const reportsSource = record(summary.generated_reports, '$.generated_reports', issues);
   const reports: Record<string, ResultPath> = {};
   if (reportsSource) {
-    const expected = ['feature_transfer', 'aggregated_metrics', 'completion_summary', 'validation', 'target_unresolved_bed'];
+    const expected = ['feature_transfer', 'aggregated_metrics', 'completion_summary', 'validation', 'target_unresolved_bed', 'sequence_evidence'];
     fields(reportsSource, expected, '$.generated_reports', issues);
     for (const key of expected) {
       const parsed = safeRelativePath(reportsSource[key], `$.generated_reports.${key}`, runDirectory, issues);

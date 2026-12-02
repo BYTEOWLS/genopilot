@@ -5,7 +5,7 @@ import {createInterface} from 'node:readline';
  * Reader of the genes listed for review for the Proteins tab of an annotation-transfer result.
  *
  * The summary step rates every coding gene's primary copy in `results/feature-transfer.tsv` and
- * names its review reasons there; this reader keeps the rows with at least one reason. Every
+ * names its review reasons there; this reader keeps every rated coding gene. Every
  * value comes from the table; only the order and the filter are presentation.
  */
 
@@ -100,7 +100,7 @@ function gene(row: Record<Column, string>, path: string, line: number): ReviewGe
   };
 }
 
-/** Reads the genes listed for review, in table order. Throws on a table of another shape, and when `signal` aborts. */
+/** Reads all rated coding genes, in table order, including unchanged and untransferred genes. */
 export async function readReviewGenes({path, signal}: {path: string; signal?: AbortSignal}): Promise<ReviewGene[]> {
   const lines = createInterface({input: createReadStream(path, {encoding: 'utf8', signal}), crlfDelay: Infinity});
   const genes: ReviewGene[] = [];
@@ -121,7 +121,7 @@ export async function readReviewGenes({path, signal}: {path: string; signal?: Ab
       continue;
     }
     const row = Object.fromEntries(columns.map(column => [column, values[header!.indexOf(column)] ?? ''])) as Record<Column, string>;
-    if (row.review_reasons !== '') {
+    if (row.protein_category !== '') {
       genes.push(gene(row, path, line));
     }
   }

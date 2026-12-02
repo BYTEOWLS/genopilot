@@ -12,12 +12,12 @@ import {
   saveCohortDecision,
   saveNextCohortDecision,
   validateCohortDecision,
-  writeNewFile,
   type CohortDecision,
 } from '../../../src/workflows/reference-consensus/cohort-decision.js';
 import {validateReferenceConsensusConfiguration} from '../../../src/workflows/reference-consensus/configuration.js';
 import {stringifyRunFile} from '../../../src/workflows/run-preparation.js';
 import {testMachine} from '../machine.js';
+import {writeNewFile} from '../../../src/workflows/write-new-file.js';
 
 const configuration = validateReferenceConsensusConfiguration({
   schema_version: 2,

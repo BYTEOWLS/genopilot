@@ -124,6 +124,22 @@
       "pages": "732",
       "year": 2024,
       "doi": "10.1038/s41597-024-03571-y"
+    },
+    {
+      "id": "pertea2020",
+      "text": "Pertea G and Pertea M. GFF Utilities: GffRead and GffCompare [version 1; peer review: 3 approved]. F1000Research 2020, 9:304 (https://doi.org/10.12688/f1000research.23297.1)",
+      "authors": [
+        "Pertea G",
+        "Pertea M"
+      ],
+      "others": false,
+      "type": "article",
+      "title": "GFF Utilities: GffRead and GffCompare [version 1; peer review: 3 approved]",
+      "journal": "F1000Research",
+      "volume": "9",
+      "pages": "304",
+      "year": 2020,
+      "doi": "10.12688/f1000research.23297.1"
     }
   ],
   "tools": [
@@ -137,7 +153,6 @@
       ]
     },
     {
-
       "name": "LiftOn",
       "versions": [
         "lifton"
@@ -169,6 +184,24 @@
       "versions": [
         "parasail",
         "parasail-python"
+      ],
+      "references": [
+        "daily2016"
+      ]
+    },
+    {
+      "name": "gffread",
+      "versions": [
+        "gffread"
+      ],
+      "references": [
+        "pertea2020"
+      ]
+    },
+    {
+      "name": "parasail_aligner",
+      "versions": [
+        "parasail-aligner"
       ],
       "references": [
         "daily2016"

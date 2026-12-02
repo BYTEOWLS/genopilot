@@ -71,6 +71,8 @@ class CollectRunProvenanceTests(unittest.TestCase):
             "results/metrics.json",
             "results/summary.json",
             "results/target-unresolved.bed",
+            "logs/sequence-evidence.log",
+            "logs/sequence-evidence.benchmark.tsv",
             "logs/resolve-reference.log",
             "logs/resolve-target.log",
             "logs/validate-inputs.log",
@@ -82,6 +84,8 @@ class CollectRunProvenanceTests(unittest.TestCase):
         ]
         for relative in generated:
             self._write(relative, relative + "\n")
+        self._write("results/sequences/commands.json", '{"commands": []}')
+        self._write("results/sequences/index.json", json.dumps({"tool_versions": {"gffread": {"version": "fixture", "source": "executable"}, "parasail-aligner": {"version": "fixture", "source": "executable"}}}))
 
     def _run(self) -> tuple[dict, dict]:
         original = collect.observed_tool_versions

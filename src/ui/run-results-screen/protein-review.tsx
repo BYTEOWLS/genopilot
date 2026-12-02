@@ -23,7 +23,10 @@ import {isListKey, SelectableTable} from '../components/selectable-list.js';
 import {sanitizeTerminalText} from '../sanitize.js';
 import {mutedColor} from '../theme.js';
 
-const filterLabels: Record<ProteinFilter, string> = {all: 'all listed genes', ...reasonLabels};
+const filterLabels: Record<ProteinFilter, string> = {
+  all: 'all coding genes',
+  ...reasonLabels,
+};
 
 /** The genes listed for review as the Proteins tab loads them, on demand. */
 export type ProteinsState =
@@ -67,6 +70,7 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
   const [filter, setFilter] = useState<ProteinFilter>('all');
   const [index, setIndex] = useState(0);
   const [detail, setDetail] = useState(false);
+  const [comparison, setComparison] = useState(false);
   const table = result?.reports.feature_transfer?.available ? result.reports.feature_transfer.absolutePath : undefined;
 
   // The table is read once, when the result is shown, so the genome view's Proteins choice has the list too.
@@ -106,7 +110,14 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
     if (!active) {
       return false;
     }
+    if (comparison) {
+      return true;
+    }
     if (detail) {
+      if (input === 'c' && selected) {
+        setComparison(true);
+        return true;
+      }
       if (key.escape) {
         setDetail(false);
         return true;
@@ -197,12 +208,15 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
 
   const listing = active && genes?.state === 'ready' && !detail;
   const shortcuts: Shortcut[] = [
+    active && detail && 'c — Compare sequences',
     listing && 'f — Filter',
     listing && listed.length > 0 && 'Enter — Gene details',
   ];
   return {
     handleInput,
     element,
+    comparison: active && comparison ? selected : undefined,
+    closeComparison: (): void => setComparison(false),
     /** The listed genes in review order, and the selected one, which the genome view follows. */
     listed,
     selected,

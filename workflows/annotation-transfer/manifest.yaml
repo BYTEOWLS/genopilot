@@ -8,45 +8,47 @@ entry_snakefile: Snakefile
 parameter-definitions: manifest.parameters.yaml
 stages:
   - id: resolve-inputs
-    label: Resolve inputs
+    label: Prepare genome files
     description: >
-      Normalize each local or NCBI input into a checksummed copy inside the run
-      directory before any scientific rule runs.
+      Local copies or provider downloads are kept inside the run with file checksums.
     rules: [resolve_reference, resolve_target]
   - id: validate-inputs
-    label: Validate inputs
-    description: Validate the input FASTA and GFF3 files and their relationships.
+    label: Check reference and target
+    description: Detect malformed sequences, annotation records, and reference-coordinate mismatches.
     rules: [validate_inputs]
   - id: transfer-annotation
-    label: Transfer annotation
-    description: Run LiftOn and preserve its raw annotation and diagnostics.
+    label: Map reference annotations
+    description: LiftOn uses DNA and protein matches to place features on the target genome.
     rules: [transfer_annotation]
   - id: validate-annotation
-    label: Validate transferred annotation
-    description: Validate the structure and relationships of LiftOn's GFF3.
+    label: Check transferred gene models
+    description: Detect malformed GFF3 records and inconsistent parent–child relationships.
     rules: [validate_annotation]
+  - id: sequence-evidence
+    label: Extract DNA and proteins
+    description: gffread retains transcript identities, isoforms, and coding diagnostics without correcting models.
+    rules: [prepare_sequence_evidence]
   - id: summarize-results
-    label: Summarize results
-    description: Collect transfer metrics, the per-feature report with the protein rating, and the completion summary.
+    label: Assess transferred genes
+    description: Mapping status, protein ratings, and per-feature changes identify candidates for review.
     rules: [summarize_annotation_transfer]
   - id: record-provenance
-    label: Record provenance
-    description: Checksum produced artifacts and persist workflow execution provenance.
+    label: Save reproducibility records
+    description: Commands, settings, tool versions, file checksums, and artifact origins document the run.
     rules: [record_annotation_transfer_provenance]
   - id: write-citation
-    label: Write citation
+    label: Prepare citation files
     description: >
-      How to cite the run: the tools that ran with their versions and references, a draft methods
-      paragraph, and BibTeX and RIS.
+      Tool references, draft methods text, and BibTeX/RIS exports support manuscript preparation.
     rules: [write_citation]
-# Default disk factors, kept per input byte, measured on a real run (see the README's Disk space).
+# Conservative kept-byte allowances, including sequence evidence; not calibrated for every isoform/copy count.
 disk_estimate:
-  # The resolved copy and its minimap2 index.
-  target_genome_bytes: 4.4
-  # The resolved copy.
-  reference_genome_bytes: 1
-  # The resolved copy, the transferred annotations, their databases, and the extracted sequences.
-  reference_annotation_bytes: 11
+  # Resolved target/index plus sequence exports and comparisons.
+  target_genome_bytes: 8.4
+  # Resolved reference plus sequence exports and comparisons.
+  reference_genome_bytes: 5
+  # Annotations, databases, transcript/copy inventories, and repeated isoform evidence.
+  reference_annotation_bytes: 30
 artifacts:
   - id: input-validation
     label: Input validation report
@@ -94,6 +96,12 @@ artifacts:
     path: results/target-unresolved.bed
     type: bed
     produced_by: summarize-results
+  - id: sequence-evidence
+    label: Sequence exports and diagnostics
+    description: Indexed reference/target sequences, coding diagnostics, extraction commands, and tool versions.
+    path: results/sequences
+    type: directory
+    produced_by: sequence-evidence
   - id: artifact-index
     label: Artifact index
     description: Checksummed records for resolved inputs, scientific results, logs, and benchmarks.

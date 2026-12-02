@@ -1,0 +1,14 @@
+##gff-version 3
+refchr	fixture	gene	1	12	.	+	.	ID=g1
+refchr	fixture	mRNA	1	12	.	+	.	ID=t1;Parent=g1
+refchr	fixture	exon	1	6	.	+	.	Parent=t1
+refchr	fixture	exon	10	12	.	+	.	Parent=t1
+refchr	fixture	CDS	1	6	.	+	0	Parent=t1
+refchr	fixture	CDS	10	12	.	+	0	Parent=t1
+refchr	fixture	mRNA	1	12	.	+	.	ID=t2;Parent=g1
+refchr	fixture	CDS	1	6	.	+	0	Parent=t2
+refchr	fixture	CDS	10	12	.	+	0	Parent=t2
+refchr	fixture	gene	21	29	.	-	.	ID=g2
+refchr	fixture	mRNA	21	29	.	-	.	ID=t3;Parent=g2
+refchr	fixture	exon	21	29	.	-	.	Parent=t3
+refchr	fixture	CDS	21	29	.	-	0	Parent=t3

@@ -34,6 +34,15 @@ A later review should start from measurements, the job benchmarks every run alre
 
 Annotation-transfer reads GFF3 only. When a researcher needs GTF, GenBank, or another format, convert it to GFF3 at the input ([concept](concepts/annotation-formats/concept.md#when-a-format-is-needed)).
 
+## Annotation sequence follow-up
+
+Follow-ups to [annotation sequence comparison](concepts/completed/annotation-sequence-comparison/concept.md):
+
+- Mitochondrial/alternative genetic codes and exceptional translations, with explicit per-sequence code provenance.
+- Missing-locus investigation using existing alignments, neighboring genes, additional DNA/protein-to-genome searches, and optional read evidence. Same-coordinate inspection is not a substitute.
+- Imported reference protein FASTA when extraction from the reference annotation is insufficient.
+- Cohort-scale time, memory, and disk calibration for many isoforms/copies; current conservative disk factors and single-pair measurements are not a whole-stage benchmark.
+
 ## Comparing LiftOn GFF3 files
 
 LiftOn outputs for two assemblies of the same genome, such as an initial assembly and a later consensus, are retained but do not require semantic comparison in the first implementation. A later comparison should match features by stable transformed IDs rather than line-by-line text comparison.

@@ -33,6 +33,7 @@ Existing supporting step files are retained as contract and implementation histo
 | Concept | Status | Release | Record |
 |---|---|---|---|
 | [Annotation review](completed/annotation-review/concept.md) | done | — | [Tasks](completed/annotation-review/tasks.md) |
+| [Annotation sequence comparison](completed/annotation-sequence-comparison/concept.md) | done | — | [Tasks](completed/annotation-sequence-comparison/tasks.md); automatic preparation, paired rows, and tabular details |
 | [Annotation-transfer results](completed/annotation-transfer-results/concept.md) | done | — | Implemented slices, emitted gene-type reconciliation, coding-type recognition, and compatibility contract |
 | [Annotation-transfer workflow](completed/annotation-transfer-workflow/concept.md) | done | — | Workflow design and delivery slices |
 | [Browser view](completed/browser-view/concept.md) | done | — | [Tasks](completed/browser-view/tasks.md); verification limits remain explicit |
@@ -45,3 +46,4 @@ Existing supporting step files are retained as contract and implementation histo
 | [Systems check](completed/systems-check/concept.md) | done | [0.0.3](../releases/0.0.3/done_01_system_check.md) | [Tasks](completed/systems-check/tasks.md) |
 | [Transfer genome view](completed/transfer-genome-view/concept.md) | done | — | [Tasks](completed/transfer-genome-view/tasks.md) |
 | [Workflow documentation](completed/workflow-documentation/concept.md) | done | — | [Tasks](completed/workflow-documentation/tasks.md) |
+| [Workflow stage presentation](completed/workflow-stage-presentation/concept.md) | done | — | [Tasks](completed/workflow-stage-presentation/tasks.md); researcher-facing names and active-stage explanations |

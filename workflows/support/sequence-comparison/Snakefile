@@ -1,0 +1,52 @@
+"""Optional comparisons of existing evidence; no upstream workflow is included."""
+from pathlib import Path
+import shlex
+from snakemake import __version__ as SNAKEMAKE_VERSION
+
+SUPPORT_DIR = Path(workflow.basedir).resolve()
+SCRIPTS_DIR_SH = shlex.quote(str(SUPPORT_DIR / "scripts"))
+
+rule all:
+    input:
+        (
+            f"results/sequence-comparisons/{config['cache_key']}/{config['request_id']}/comparison.json"
+            if config["kind"] == "model"
+            else f"results/sequence-inspections/{config['request_id']}/comparison.json"
+        ),
+
+rule compare_sequences:
+    input:
+        decision="decisions/sequence-comparisons/{comparison}/{attempt}.yaml",
+        gene=config["gene_path"],
+    output:
+        comparison="results/sequence-comparisons/{comparison}/{attempt}/comparison.json",
+        provenance="results/sequence-comparisons/{comparison}/{attempt}/provenance.json",
+    wildcard_constraints:
+        comparison="[a-f0-9]{64}",
+        attempt="[a-f0-9]{32}",
+    log:
+        "logs/sequence-comparisons/{comparison}/{attempt}/comparison.log",
+    conda:
+        "envs/alignment/environment.yaml"
+    shell:
+        "python3 {SCRIPTS_DIR_SH}/compare_sequences.py --decision {input.decision:q}"
+        " --output {output.comparison:q} --snakemake-version {SNAKEMAKE_VERSION} > {log:q} 2>&1"
+
+rule inspect_sequence:
+    input:
+        decision="decisions/sequence-inspections/{inspection}.yaml",
+        gene=config["gene_path"],
+        reference="resolved/reference.fasta",
+        target="resolved/target.fasta",
+    output:
+        comparison="results/sequence-inspections/{inspection}/comparison.json",
+        provenance="results/sequence-inspections/{inspection}/provenance.json",
+    wildcard_constraints:
+        inspection="[a-f0-9]{32}",
+    log:
+        "logs/sequence-inspections/{inspection}/comparison.log",
+    conda:
+        "envs/alignment/environment.yaml"
+    shell:
+        "python3 {SCRIPTS_DIR_SH}/inspect_sequence.py --decision {input.decision:q}"
+        " --output {output.comparison:q} --snakemake-version {SNAKEMAKE_VERSION} > {log:q} 2>&1"

@@ -36,6 +36,7 @@ import {useTooling} from './tooling/use-tooling.js';
 import {checkForUpdate, type UpdateAvailability} from '../../self-update.js';
 import {mutedColor} from '../theme.js';
 import {HomeSuspensionContext, HomeSuspensionStateContext, useHomeSuspensions} from '../home-navigation.js';
+import {ExitCleanupContext, useExitCleanups} from '../exit-cleanup.js';
 
 const defaultProviderSettings = providerSettings();
 
@@ -110,6 +111,7 @@ export function WelcomeScreen({
   mouseReporting?: boolean;
 }): React.JSX.Element {
   const {exit} = useApp();
+  const {register: registerExitCleanup, finish: finishCleanup} = useExitCleanups();
   const {columns} = useWindowSize();
   const tooling = useTooling({check: toolingCheck, install: toolingInstaller});
   const [selectedCommandId, setSelectedCommandId] = useState<WelcomeCommandId>(
@@ -163,8 +165,8 @@ export function WelcomeScreen({
   }, [metadata.packageName, metadata.version, updateCheck]);
 
   const finishExit = useCallback((): void => {
-    tooling.cancelInstallationThen(exit);
-  }, [exit, tooling.cancelInstallationThen]);
+    void finishCleanup().then(() => tooling.cancelInstallationThen(exit));
+  }, [exit, finishCleanup, tooling.cancelInstallationThen]);
   const {showConfirmation, handleCtrlC} = useConfirmedExit({
     confirmationMilliseconds: exitConfirmationMilliseconds,
     onConfirmed: finishExit,
@@ -411,7 +413,9 @@ export function WelcomeScreen({
       >
         <HomeSuspensionContext.Provider value={suspendHome}>
           <HomeSuspensionStateContext.Provider value={homeSuspension}>
-            {renderActiveScreen()}
+            <ExitCleanupContext.Provider value={registerExitCleanup}>
+              {renderActiveScreen()}
+            </ExitCleanupContext.Provider>
           </HomeSuspensionStateContext.Provider>
         </HomeSuspensionContext.Provider>
       </Box>

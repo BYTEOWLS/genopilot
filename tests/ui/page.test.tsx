@@ -1,12 +1,27 @@
 import assert from 'node:assert/strict';
-import {Writable} from 'node:stream';
+import {PassThrough, Writable} from 'node:stream';
 import test from 'node:test';
 import React from 'react';
-import {render, Text} from 'ink';
+import {Box, render, Text} from 'ink';
+import {SelectableList} from '../../src/ui/components/selectable-list.js';
+import {rendered} from '../wait.js';
 import {EditPage, Page} from '../../src/ui/components/page.js';
 import {HomeSuspensionStateContext, type HomeSuspension} from '../../src/ui/home-navigation.js';
 
 // Only text these tests pass in is asserted; the page's own wording is presentation.
+
+class TestInput extends PassThrough {
+  readonly isTTY = true;
+  setRawMode(): this {
+    return this;
+  }
+  ref(): this {
+    return this;
+  }
+  unref(): this {
+    return this;
+  }
+}
 
 class TestOutput extends Writable {
   readonly columns = 200;
@@ -94,4 +109,48 @@ test('draws the save button after the content and marks it only when selected', 
   assert.ok(selected.indexOf('row') < selected.indexOf('[ Test save ]'));
   assert.match(saving, /Test saving/);
   assert.doesNotMatch(saving, /\[ Test save \]/);
+});
+
+test('measures wrapping shortcuts, surrounding layout, and form actions independently of caller content', async () => {
+  const measure = async (element: (report: (height: number, surrounding: number) => void) => React.ReactNode): Promise<readonly [number, number]> => {
+    const output = new TestOutput();
+    Object.defineProperty(output, 'columns', {
+      value: 40,
+    });
+    let metrics: readonly [number, number] | undefined;
+    const instance = render(<Box flexDirection="column">
+      <Text>outer-header-marker</Text>
+      {element((height, surrounding) => {
+        metrics = [height, surrounding];
+      })}
+      <Text>outer-footer-marker</Text>
+    </Box>, {
+      stdin: new TestInput() as unknown as NodeJS.ReadStream,
+      stdout: output as unknown as NodeJS.WriteStream,
+      interactive: true,
+      exitOnCtrlC: false,
+      patchConsole: false,
+    });
+    try {
+      await rendered(instance);
+      assert.ok(metrics, output.output);
+      return metrics;
+    } finally {
+      instance.unmount();
+    }
+  };
+  const base = await measure(report => <Page title="title-marker" onChromeHeight={report}><Text>content-marker</Text></Page>);
+  const taller = await measure(report => <Page title="title-marker" onChromeHeight={report}><Text>{'content-marker\n'.repeat(4)}</Text></Page>);
+  assert.deepEqual(taller, base);
+  assert.equal(base[1], 2);
+  const listed = await measure(report => <Page title="title-marker" onChromeHeight={report}>
+    <SelectableList count={20} selectedIndex={0} onSelect={() => undefined} active height={3} noun="items" renderItem={index => <Text>{String(index)}</Text>} />
+  </Page>);
+  assert.ok(listed[0] > base[0]);
+  assert.equal(listed[1], base[1]);
+  const edit = await measure(report => <EditPage title="title-marker" onChromeHeight={report} saveLabel={'save-marker '.repeat(5)} saveSelected problems={['problem-marker']}>
+    <Text>content-marker</Text>
+  </EditPage>);
+  assert.ok(edit[0] > base[0]);
+  assert.equal(edit[1], base[1]);
 });

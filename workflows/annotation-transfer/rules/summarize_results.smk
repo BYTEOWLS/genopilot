@@ -71,6 +71,7 @@ rule summarize_annotation_transfer:
         raw_gff3="results/annotation/lifton.raw.gff3",
         validation="results/validation.json",
         diagnostics="results/annotation/lifton_output",
+        sequences="results/sequences",
     output:
         details="results/feature-transfer.tsv",
         metrics="results/metrics.json",

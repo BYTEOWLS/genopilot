@@ -24,6 +24,7 @@ function manifest(overrides: Partial<WorkflowManifest> = {}): WorkflowManifest {
 
 const reports = {
   feature_transfer: 'results/feature-transfer.tsv',
+  sequence_evidence: 'results/sequences/index.json',
   aggregated_metrics: 'results/metrics.json',
   completion_summary: 'results/summary.json',
   validation: 'results/validation.json',

@@ -15,6 +15,19 @@ All notable changes are documented here. Versions follow Semantic Versioning and
 - Verified files support offline reuse across output roots; failed refreshes preserve existing copies.
 - Added provider help and API-key settings in Manage tooling.
 
+### Run progress
+
+- Clearer stage names across workflows, with complementary explanations for running and failed stages and space reserved for wrapped descriptions.
+
+### Annotation sequence comparisons
+
+- Added gffread reference/target transcript, CDS, and protein exports, coding diagnostics, and run citations.
+- Opening a sequence comparison automatically prepares it through a separate support workflow, with spinner-only progress, automatic result reload, checksum-keyed reuse, and retained retries/logs/provenance.
+- Simplified comparison metadata with shared tables for lengths, coding diagnostics, and alignment metrics; kept reference/target sequence rows together and raised the bounded alignment budget to support longer transcripts.
+- The Proteins tab now includes unchanged and untransferred coding genes, with genomic/CDS/amino-acid comparisons and ambiguity-aware markers.
+- Saved, explicitly unverified same-coordinate inspections support user-selected target chromosomes without rerunning LiftOn.
+- The alpha annotation-transfer contract changed in place; workflow version stays 1. Create new runs for sequence evidence.
+
 ### Upgrade notes
 
 - Recreate older catalogs and runs; no migration is provided. Back up catalogs first, then rescan verified caches.

@@ -90,10 +90,10 @@ The same deletion in a repeat, such as one `A` removed from `AAAA`, can be writt
 
 ## Steps
 
-The workflow runs three stages before any isolate is processed:
+The run display groups the scientific steps below into stages; **Build individual genomes** covers the per-isolate work. Before processing isolates:
 
-1. **Resolve backbone**: copy the local FASTA or resolve the saved provider reference through the Datasets REST API [19], and record its checksum.
-2. **Validate inputs**: check the backbone FASTA's structure and that every read file can be read.
+1. **Prepare backbone genome**: copy the local FASTA or resolve the saved provider reference through the Datasets REST API [19], and record its checksum.
+2. **Check genome and read files**: check the backbone FASTA's structure and that every read file can be read.
 3. **Index backbone**: build the bwa and samtools indexes.
 
 Then, for every read pair of every isolate:
@@ -114,10 +114,10 @@ And for every isolate:
 
 Once every isolate is processed:
 
-14. **Aggregate support**: count the backbone's and the callable isolates' votes at every backbone position (see *Cohort support*).
-15. **Generate consensus**: pick the winning allele at every position with the voting method, and record every selected and unresolved site (see *Cohort consensus*).
+14. **Count isolate votes**: count the backbone's and the callable isolates' votes at every backbone position (see *Cohort support*).
+15. **Build cohort genome**: pick the winning allele at every position with the voting method, and record every selected and unresolved site (see *Cohort consensus*).
 
-Finally, **record provenance** writes the run's artifact index and provenance record, and **write citation** writes from it how to cite the run: the tools that ran with their versions and references, a draft methods paragraph, and BibTeX and RIS.
+Finally, **Save reproducibility records** writes the run's artifact index and provenance record, and **Prepare citation files** provides: the tools that ran with their versions and references, a draft methods paragraph, and BibTeX and RIS.
 
 Isolates are processed independently and in parallel. A failing isolate is reported as a failed job while the others finish. The cohort steps then do not run, so an isolate never drops out of the vote unnoticed; leaving it out is a separate, reviewed decision.
 

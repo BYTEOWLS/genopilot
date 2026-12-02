@@ -66,13 +66,28 @@ The rating ranks genes for a closer look; it does not predict their effect. Iden
 
 ## Steps
 
-1. **Resolve inputs**: copy local files or resolve pinned catalog references, reusing verified files or downloading the required artifacts, and record their checksums.
-2. **Validate inputs**: check the structure of the FASTA and GFF3 files and that the reference annotation's sequence names exist in the reference FASTA, and count the bases that are not A, C, G, or T, warning about those in the target. LiftOn starts only when this check passed; otherwise the report stays in place with every problem it found.
-3. **Transfer annotation**: LiftOn maps the reference gene models onto the target. Its raw GFF3 and its complete output directory are kept unmodified.
-4. **Validate annotation**: check the structure of LiftOn's GFF3: the version header, coordinates, strand, CDS phase, identifiers, and parent relationships. A failed check is kept as a scientific result for review, not treated as a failed run.
-5. **Summarize results**: the per-feature transfer table with the protein rating, the metrics, the target's unresolved bases, and the completion summary with the run status. LiftOn may emit a reference `protein_coding_gene` as `gene`; copies are matched by reference ID and copy number, while reported feature types remain the reference types.
-6. **Record provenance**: the run's artifact index and provenance record.
-7. **Write citation**: how to cite the run, from its provenance: the tools that ran with their versions and references, a draft methods paragraph, and BibTeX and RIS.
+1. **Prepare genome files**: copy local files or resolve pinned catalog references, reusing verified files or downloading the required artifacts, and record their checksums.
+2. **Check reference and target**: check the structure of the FASTA and GFF3 files and that the reference annotation's sequence names exist in the reference FASTA, and count the bases that are not A, C, G, or T, warning about those in the target. LiftOn starts only when this check passed; otherwise the report stays in place with every problem it found.
+3. **Map reference annotations**: LiftOn maps the reference gene models onto the target. Its raw GFF3 and its complete output directory are kept unmodified.
+4. **Check transferred gene models**: check the structure of LiftOn's GFF3: the version header, coordinates, strand, CDS phase, identifiers, and parent relationships. A failed check is kept as a scientific result for review, not treated as a failed run.
+5. **Extract DNA and proteins**: gffread [9] exports reference and target transcript, CDS, and protein FASTAs and coding-status attributes without filtering or correcting models. No pairwise alignments run here. Structurally invalid target annotations skip extraction with an explicit reason.
+6. **Assess transferred genes**: the per-feature transfer table with the protein rating, the metrics, the target's unresolved bases, and the completion summary with the run status. LiftOn may emit a reference `protein_coding_gene` as `gene`; copies are matched by reference ID and copy number, while reported feature types remain the reference types.
+7. **Save reproducibility records**: the run's artifact index and provenance record.
+8. **Prepare citation files**: how to cite the run, from its provenance: the tools that ran with their versions and references, a draft methods paragraph, and BibTeX and RIS.
+
+### Sequence comparisons
+
+The Proteins tab offers genomic DNA (gene span including introns), spliced CDS, and amino acids for each reference coding gene, transcript, and target copy. Transcript correspondence follows IDs and recorded copy suffixes; unmatched transcripts stay visible but unpaired. A transcript without CDS retains its identity and available transcript export; missing CDS/protein is explicit, never treated as a missing transcript. Predicted sequences are not proof of expression or function.
+
+Only the standard genetic code is supported. Known alternative-code, organelle, and exceptional-translation annotations are flagged and their protein comparisons are unavailable; their raw standard-code gffread exports must not be interpreted as supported translations. Mitochondrial translation is deferred. Coding diagnostics and structural validation answer different questions; neither overrides LiftOn's ratings.
+
+Comparisons use Parasail global affine-gap alignment, nuc44 for DNA and blosum62 for proteins, with gap-open/extension penalties 10/1. J/O/U score as X but retain their original symbols in the view. Identical sequences bypass alignment. Work, sequence-length, and per-pair time limits are recorded with each requested comparison. Traceback permits up to 250 million cells (roughly 1 GiB for one pair); longer comparisons remain bounded by the [support policy](../support/sequence-comparison/scripts/sequence_alignment.py). Exceeding a limit yields an unavailable comparison, never a partial alignment. Exact identity counts unambiguous exact matches over all columns, including gaps and displayed stops; paired fraction counts columns occupied in both rows over all columns. These are not LiftOn identity scores.
+
+For untransferred genes, choose a target chromosome/contig to inspect the reference interval at the same numeric coordinates. Suggestions use FASTA identifiers/header chromosome aliases and consistent transferred-gene placements; ambiguous or absent matches require manual choice, never file order. Confirming a contig does not verify the gene's location. Insertions, deletions, and rearrangements can move it elsewhere; no match here is not evidence of absence. Only genomic DNA is established, not CDS or protein. Intervals extending beyond the target end are explicitly marked clipped.
+
+Pairwise alignments run only for opened comparisons: choose a transcript/copy and sequence type to start preparation automatically in the background. The packaged [support workflow](../support/sequence-comparison/README.md) runs only that selection with Parasail [6], records its inputs/settings, and saves the result for later visits. Compatible saved alignments need no process; changed source evidence or support settings require a new comparison.
+
+Each same-coordinate inspection is an explicit decision followed by that separate support workflow. The execution screen shows the exact command and refuses a dry run beyond the requested comparison. Missing upstream evidence fails rather than rerunning LiftOn or gffread. Pending inspections can be resumed. Incomplete comparison/provenance pairs remain visible and do not block other evidence; the application saves a new linked retry decision without replacing any original decision or partial artifact. Direct execution uses the support Snakefile and its application-saved request as configuration; see the support README for the command. Inspection evidence and provenance remain separate from the initial run's artifact index.
 
 ## Outputs
 
@@ -85,6 +100,11 @@ Paths are inside the run directory.
 | `results/annotation/lifton.raw.gff3` | the transferred annotation exactly as LiftOn wrote it |
 | `results/annotation/lifton_output/` | LiftOn's statistics, intermediate files, and its Liftoff and miniprot outputs |
 | `results/validation.json` | the structural check of the transferred annotation |
+| `decisions/sequence-comparisons/` | immutable selected-pair/type requests, in JSON-compatible YAML |
+| `results/sequences/` | gffread reference/target FASTAs, coding-status GFF3 derivatives, indexed transcript/copy sequence pairs, diagnostics, extraction commands, and tool versions |
+| `decisions/sequence-inspections/` | immutable user-confirmed target-contig choices, in JSON-compatible YAML |
+| `results/sequence-comparisons/` | explicitly requested transcript/copy/mode comparisons and checksummed provenance |
+| `results/sequence-inspections/` | separately requested same-coordinate genomic comparisons and their checksummed provenance |
 | `results/feature-transfer.tsv` | one row per selected reference feature and per target copy, with the reference feature's position, and each coding gene's protein category, LiftOn status, unresolved bases, and review reasons |
 | `results/target-unresolved.bed` | the target's intervals of bases that are not A, C, G, or T |
 | `results/metrics.json` | the transfer metrics and the counts of the protein rating, with their one-line definitions |
@@ -96,13 +116,7 @@ Paths are inside the run directory.
 
 ## Disk space
 
-Before a run, the start page estimates its disk need from the size of the reference FASTA and GFF3 and the target FASTA, with the factors in [`manifest.yaml`](manifest.yaml). They were measured on one run with genomes of about 30 Mb and a reference GFF3 of 31 MB, which kept 506 MB:
-
-| Part | Kept |
-|---|---|
-| Resolved target with its minimap2 index | about 4.4 × the target FASTA's bytes |
-| Resolved reference genome | 1 × the reference FASTA's bytes |
-| Resolved reference annotation, the LiftOff, miniprot, and LiftOn annotations with their databases, the extracted gene, transcript, and protein sequences, and the alignment | about 11 × the reference GFF3's bytes |
+Before a run, the start page estimates disk need from the reference FASTA/GFF3 and target FASTA, using the conservative factors in [`manifest.yaml`](manifest.yaml). They include resolved genomes/indexes, LiftOn evidence, gffread exports, and saved comparisons. These allowances are provisional: overlapping genes, many isoforms, or additional copies can exceed them; a complete sequence-enabled cohort benchmark is still needed.
 
 No step declares temporary files, so the estimated peak equals what the run keeps; scratch files a tool writes and deletes while it runs are not measured. A remote genome counts once it is in the download cache; before its first download, the estimate says it leaves it out. Once a run has completed on the same machine, its measured size, duration, and peak memory replace these factors, scaled by the size of the new run.
 
@@ -118,6 +132,8 @@ The versions are pinned only in the files linked below and recorded in every run
 | minimap2 | DNA alignment inside Liftoff | [`lifton`](envs/lifton/environment.yaml) | [4] |
 | miniprot | protein-to-genome alignment | [`lifton`](envs/lifton/environment.yaml) | [5] |
 | parasail | protein and sequence comparison | [`lifton`](envs/lifton/environment.yaml) | [6] |
+| gffread | transcript, CDS, and protein extraction; coding diagnostics | [`sequences`](envs/sequences/environment.yaml) | [9] |
+| parasail_aligner | optional, on-demand global DNA/protein comparisons | [support workflow](../support/sequence-comparison/envs/alignment/environment.yaml) | [6] |
 
 LiftOn drives minimap2, miniprot, and parasail itself, so they are pinned together in one environment. Input checks, validation, and the summaries are small scripts that read the tools' outputs. Scripts of steps without their own environment run on the Python pinned with Snakemake in the GenoPilot runtime, and each run records its version.
 
@@ -133,3 +149,4 @@ Publications that use this workflow's results should cite the tools above, next 
 6. Daily J. Parasail: SIMD C library for global, semi-global, and local pairwise sequence alignments. BMC Bioinformatics 17:81 (2016). https://doi.org/10.1186/s12859-016-0930-z
 7. Mölder F, Jablonski KP, Letcher B, et al. Sustainable data analysis with Snakemake. F1000Research 10:33 (2025). https://doi.org/10.12688/f1000research.29032.3
 8. O'Leary NA, et al. Exploring and retrieving sequence and metadata for species across the tree of life with NCBI Datasets. Sci Data 11:732 (2024). https://doi.org/10.1038/s41597-024-03571-y
+9. Pertea G and Pertea M. GFF Utilities: GffRead and GffCompare [version 1; peer review: 3 approved]. F1000Research 2020, 9:304 (https://doi.org/10.12688/f1000research.23297.1)

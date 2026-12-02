@@ -1014,6 +1014,7 @@ def collect(args: argparse.Namespace) -> tuple[dict, dict, list[dict[str, object
         },
         "generated_reports": {
             "feature_transfer": str(args.details),
+            "sequence_evidence": "results/sequences/index.json",
             "aggregated_metrics": str(args.metrics),
             "completion_summary": str(args.summary),
             "validation": str(args.validation),

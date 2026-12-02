@@ -1,0 +1,16 @@
+##gff-version 3
+NC_synthetic	fixture	gene	1	12	.	+	.	ID=g1
+NC_synthetic	fixture	mRNA	1	12	.	+	.	ID=t1;Parent=g1
+NC_synthetic	fixture	exon	1	6	.	+	.	Parent=t1
+NC_synthetic	fixture	exon	10	12	.	+	.	Parent=t1
+NC_synthetic	fixture	CDS	1	6	.	+	0	Parent=t1
+NC_synthetic	fixture	CDS	10	12	.	+	0	Parent=t1
+NC_synthetic	fixture	gene	21	32	.	+	.	ID=g1_1;extra_copy_number=1
+NC_synthetic	fixture	mRNA	21	32	.	+	.	ID=t1_1;Parent=g1_1
+NC_synthetic	fixture	exon	21	26	.	+	.	Parent=t1_1
+NC_synthetic	fixture	exon	30	32	.	+	.	Parent=t1_1
+NC_synthetic	fixture	CDS	21	26	.	+	0	Parent=t1_1
+NC_synthetic	fixture	CDS	30	32	.	+	0	Parent=t1_1
+NC_synthetic	fixture	mRNA	21	32	.	+	.	ID=unmatched;Parent=g1_1
+NC_synthetic	fixture	CDS	21	26	.	+	0	Parent=unmatched
+NC_synthetic	fixture	CDS	30	32	.	+	0	Parent=unmatched

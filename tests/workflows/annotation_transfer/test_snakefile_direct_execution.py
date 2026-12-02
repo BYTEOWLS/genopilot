@@ -5,6 +5,7 @@ Requires a `snakemake` binary on PATH (the pinned version declared in
 locally installed bioinformatics tooling to collect at all.
 """
 
+import hashlib
 import json
 import os
 import re
@@ -20,6 +21,7 @@ from pathlib import Path
 from ..shared._load import LOGGING_DIR, PROJECT_ROOT
 from ..shared.cache_fixture import cached_genome
 from ._load import FIXTURES_DIR, WORKFLOW_DIR
+from .sequence_tools import write_fake_sequence_tools
 
 SNAKEMAKE_BIN = shutil.which("snakemake")
 LIFTON_TOOLING_AVAILABLE = all(
@@ -202,6 +204,7 @@ if mode == "interrupt":
         encoding="utf-8",
     )
     executable.chmod(0o755)
+    write_fake_sequence_tools(bin_dir)
     return executable
 
 
@@ -571,13 +574,112 @@ class DirectExecutionContractTests(unittest.TestCase):
             self.assertIn("Nothing to be done", second.stdout + second.stderr)
             self.assertEqual({path: path.stat().st_mtime_ns for path in mtimes}, mtimes)
 
+    def test_review_threshold_change_reuses_sequence_comparisons(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir, config_path, _bin_dir, env = self.prepare(Path(tmp))
+            first = run_snakemake(run_dir, config_path, env=env)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            index = run_dir / "results/sequences/index.json"
+            before = (index.stat().st_mtime_ns, index.read_bytes())
+            config_path.write_text(config_path.read_text().replace("minimum_protein_identity: 99", "minimum_protein_identity: 90"))
+            second = run_snakemake(run_dir, config_path, env=env)
+            self.assertEqual(second.returncode, 0, second.stderr)
+            self.assertEqual((index.stat().st_mtime_ns, index.read_bytes()), before)
+
+    def test_model_support_preserves_context_reuses_results_and_cannot_recompute_upstream(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir, config_path, _bin_dir, env = self.prepare(Path(tmp))
+            initial = run_snakemake(run_dir, config_path, env=env)
+            self.assertEqual(initial.returncode, 0, initial.stderr)
+            index_path = run_dir / "results/sequences/index.json"
+            index = json.loads(index_path.read_text())
+            self.assertNotIn("parasail-aligner", index["tool_versions"])
+            gene = next(item for item in index["genes"] if item["reference_id"] == "gene1")
+            gene_path = run_dir / "results/sequences" / gene["path"]
+            self.assertEqual(json.loads(gene_path.read_text())["options"][0]["comparisons"]["genomic"]["status"], "pending")
+            before = {path: (path.stat().st_mtime_ns, path.read_bytes()) for path in (index_path, gene_path)}
+            # Use the application writer so the Python worker must agree with its implementation fingerprint.
+            module = (PROJECT_ROOT / "src/workflows/annotation-transfer/model-comparisons.ts").as_uri()
+            source = (
+                "import {saveModelComparison, readModelComparison} from " + json.dumps(module) + ";"
+                "const selection = {runDirectory: process.argv[1], referenceId: 'gene1', optionIndex: 0, mode: 'genomic'};"
+                "console.log(JSON.stringify(await saveModelComparison(selection)));"
+            )
+            def request():
+                result = subprocess.run(
+                    [shutil.which("node"), "--import", "tsx", "--input-type=module", "-e", source, str(run_dir)],
+                    cwd=PROJECT_ROOT, capture_output=True, text=True, env=env,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                return json.loads(result.stdout)
+            saved = request()
+            choice = run_dir / "decisions/sequence-comparisons" / saved["cacheKey"] / (saved["id"] + ".yaml")
+            target = f"results/sequence-comparisons/{saved['cacheKey']}/{saved['id']}/comparison.json"
+            support = WORKFLOW_DIR.parent / "support/sequence-comparison/Snakefile"
+            raw = run_dir / "results/annotation/lifton.raw.gff3"
+            retained = raw.with_name("lifton.retained.gff3")
+            raw.rename(retained)
+            completed = run_snakemake(run_dir, choice, target, env=env, snakefile=support)
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            self.assertFalse(raw.exists())
+            artifact = json.loads((run_dir / target).read_text())
+            self.assertEqual(artifact["evidence"], "transferred-model")
+            self.assertEqual(artifact["decision"]["reference_id"], "gene1")
+            self.assertEqual(artifact["decision"]["mode"], "genomic")
+            self.assertEqual(artifact["comparison"]["status"], "ready")
+            ready = request()
+            self.assertEqual(ready["id"], saved["id"])
+            self.assertEqual(ready["state"], "ready")
+            self.assertEqual({path: (path.stat().st_mtime_ns, path.read_bytes()) for path in before}, before)
+            again = run_snakemake(run_dir, choice, target, env=env, snakefile=support)
+            self.assertEqual(again.returncode, 0, again.stderr)
+            self.assertIn("Nothing to be done", again.stdout + again.stderr)
+            gene_path.rename(gene_path.with_suffix(".retained"))
+            missing = run_snakemake(run_dir, choice, target, "--dry-run", env=env, snakefile=support)
+            self.assertNotEqual(missing.returncode, 0)
+            self.assertFalse(gene_path.exists())
+            self.assertFalse(raw.exists())
+
+    def test_saved_inspection_runs_alone_and_reuses_transfer_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            run_dir, config_path, _bin_dir, env = self.prepare(Path(tmp))
+            first = run_snakemake(run_dir, config_path, env=env)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            raw = run_dir / "results/annotation/lifton.raw.gff3"
+            before = (raw.stat().st_mtime_ns, raw.read_bytes())
+            inventory = json.loads((run_dir / "results/sequences/index.json").read_text())
+            self.assertEqual(inventory["status"], "ready")
+            identifier = "19b7c3d0a6e2f85493cab7d12560ef48"
+            choice = run_dir / "decisions/sequence-inspections" / f"{identifier}.yaml"
+            choice.parent.mkdir(parents=True)
+            from .test_sequence_evidence import support_fingerprint
+            gene = next(item for item in inventory["genes"] if item["reference_id"] == "gene1")
+            gene_path = "results/sequences/" + gene["path"]
+            choice.write_text(json.dumps({
+                "schema_version": 1, "kind": "same-coordinate", "request_id": identifier, "reference_id": "gene1",
+                "gene_path": gene_path, "gene_sha256": hashlib.sha256((run_dir / gene_path).read_bytes()).hexdigest(),
+                "support_sha256": support_fingerprint(),
+                "target_contig": "chr1", "origin": "user-selected",
+            }))
+            target = f"results/sequence-inspections/{identifier}/comparison.json"
+            support = WORKFLOW_DIR.parent / "support/sequence-comparison/Snakefile"
+            result = run_snakemake(run_dir, choice, target, env=env, snakefile=support)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual((raw.stat().st_mtime_ns, raw.read_bytes()), before)
+            artifact = json.loads((run_dir / target).read_text())
+            self.assertEqual(artifact["evidence"], "same-coordinate-unverified")
+            self.assertTrue((run_dir / target).with_name("provenance.json").is_file())
+            again = run_snakemake(run_dir, choice, target, env=env, snakefile=support)
+            self.assertEqual(again.returncode, 0, again.stderr)
+            self.assertIn("Nothing to be done", again.stdout + again.stderr)
+
     def test_installing_another_genopilot_keeps_a_finished_runs_citation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             temp_dir = Path(tmp)
             run_dir, config_path, _bin_dir, env = self.prepare(temp_dir)
             # A copy of the packaged workflows stands in for the installed GenoPilot.
             package = temp_dir / "package"
-            for name in ("annotation-transfer", "shared"):
+            for name in ("annotation-transfer", "shared", "support"):
                 shutil.copytree(
                     WORKFLOW_DIR.parent / name,
                     package / name,
@@ -627,7 +729,7 @@ class DirectExecutionContractTests(unittest.TestCase):
                 (run_dir / "logs" / "transfer-annotation.log").read_text(encoding="utf-8"),
             )
 
-    def test_missing_or_contradictory_lifton_evidence_fails_summarization(self) -> None:
+    def test_missing_or_contradictory_lifton_evidence_fails_scientific_preparation(self) -> None:
         cases = {
             "missing-evidence": "required LiftOn result is missing",
             "contradictory-evidence": "mapped_reference_features' is 99",
@@ -644,7 +746,7 @@ class DirectExecutionContractTests(unittest.TestCase):
                 self.assertFalse((run_dir / "artifacts.yaml").exists())
                 self.assertIn(
                     expected_error,
-                    (run_dir / "logs" / "summarize-results.log").read_text(encoding="utf-8"),
+                    "\n".join(path.read_text(encoding="utf-8") for path in (run_dir / "logs").glob("*.log")),
                 )
 
     def test_structural_validation_failure_is_persisted_with_a_successful_process(self) -> None:
@@ -798,7 +900,8 @@ class CondaDeploymentExecutionTests(unittest.TestCase):
 
 @unittest.skipUnless(SNAKEMAKE_BIN, "snakemake is not installed on PATH")
 @unittest.skipUnless(
-    LIFTON_TOOLING_AVAILABLE, "lifton, miniprot, and minimap2 must all be installed on PATH"
+    LIFTON_TOOLING_AVAILABLE and shutil.which("gffread") and shutil.which("parasail_aligner"),
+    "LiftOn and sequence tools must all be installed on PATH"
 )
 class FullPipelineExecutionTests(unittest.TestCase):
     """Runs the real LiftOn stage end to end when lifton, miniprot, and

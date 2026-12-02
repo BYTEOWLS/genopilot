@@ -4,6 +4,10 @@
 
 This document records the design of the first workflow, `annotation-transfer`, together with the generic workflow-manifest, run-workspace, provenance, and metrics contracts it established for later workflows. All increments below are implemented; it is kept for reference. Result presentation is recorded separately in [`annotation-transfer-results.md`](../annotation-transfer-results/concept.md), and the next workflow is planned in the [`consensus` concept index](../consensus/concept.md).
 
+## Sequence evidence extension
+
+[Annotation sequence comparison](../annotation-sequence-comparison/concept.md) owns gffread exports, coding diagnostics, saved alignments, and explicit inspection targets. The alpha workflow contract remains version 1 and changes in place, without compatibility adapters.
+
 ## Workflow identity, versioning, and presentation
 
 Every workflow manifest separates identity, contract versioning, and presentation:
@@ -36,6 +40,8 @@ description: >
 ```
 
 The manifest also identifies its entry Snakefile, external `manifest.parameters.yaml` parameter definitions, ordered stages, and artifacts. Schema version 1 does not define interactive decisions; that contract will be designed iteratively if a workflow needs it, as noted in [`later.md`](../../../later.md). Stage and artifact IDs are unique within a manifest, and artifacts reference known producing stages. Manifest paths are normalized relative paths contained within the packaged workflow directory; absolute paths, parent traversal, surrounding whitespace, and control characters are invalid. Unknown fields are rejected for a supported schema version so misspellings cannot silently alter behavior.
+
+[Workflow stage presentation](../workflow-stage-presentation/concept.md) owns researcher-facing stage names and complementary active-stage descriptions.
 
 Manifest stages describe presentation and progress grouping only. The file referenced by `parameter-definitions` declares each parameter's section, label, input kind, required status, default, placeholder, optional preview, choice options, conditional display rule, and whether it is hidden; a parameter is visible unless `hidden: true` is explicit. The fixed same-species LiftOn profile is retained there for provenance but hidden from the configuration TUI. The Snakefile remains the authority for dependencies and execution, and the TUI must not infer or implement a second DAG from the stage list. A future label or description change must not change the workflow ID or version and must not prevent old runs from loading.
 

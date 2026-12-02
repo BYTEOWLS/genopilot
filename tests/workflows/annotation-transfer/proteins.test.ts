@@ -33,19 +33,19 @@ async function table(lines: string[]): Promise<{path: string; tempDir: string}> 
   return {path, tempDir};
 }
 
-test('keeps only the genes with review reasons, with their facts', async () => {
+test('keeps all rated genes including unchanged and untransferred, with their facts', async () => {
   const {path, tempDir} = await table([header, ...rows]);
   try {
     const genes = await readReviewGenes({path});
-    assert.deepEqual(genes.map(gene => gene.referenceId), ['g-low', 'g-n', 'g-fs', 'g-un']);
-    const unmapped = genes[3]!;
+    assert.deepEqual(genes.map(gene => gene.referenceId), ['g-ok', 'g-low', 'g-n', 'g-fs', 'g-un']);
+    const unmapped = genes[4]!;
     assert.equal(unmapped.target, undefined);
     assert.equal(unmapped.proteinIdentity, undefined);
     assert.equal(unmapped.unresolvedBases, undefined);
-    assert.deepEqual(genes[2]!.target, {id: 'g-fs', seqid: 'chr2', start: 200, end: 300, strand: '+'});
-    assert.deepEqual(genes[2]!.liftonStatus, ['LiftOn_chaining_algorithm']);
+    assert.deepEqual(genes[3]!.target, {id: 'g-fs', seqid: 'chr2', start: 200, end: 300, strand: '+'});
+    assert.deepEqual(genes[3]!.liftonStatus, ['LiftOn_chaining_algorithm']);
     assert.deepEqual(unmapped.reference, {seqid: 'refchr', start: 5, end: 95, strand: '-'}, 'an unmapped gene keeps its reference position');
-    assert.deepEqual(genes[1]!.reasons, ['disrupted', 'below_threshold', 'unresolved_bases']);
+    assert.deepEqual(genes[2]!.reasons, ['disrupted', 'below_threshold', 'unresolved_bases']);
   } finally {
     await rm(tempDir, {recursive: true, force: true});
   }
@@ -55,7 +55,7 @@ test('orders likely real changes first, then by identity, and filters by reason'
   const {path, tempDir} = await table([header, ...rows]);
   try {
     const genes = await readReviewGenes({path});
-    assert.deepEqual(filteredGenes(genes, 'all').map(gene => gene.referenceId), ['g-un', 'g-fs', 'g-n', 'g-low']);
+    assert.deepEqual(filteredGenes(genes, 'all').map(gene => gene.referenceId), ['g-un', 'g-fs', 'g-n', 'g-low', 'g-ok']);
     assert.deepEqual(filteredGenes(genes, 'below_threshold').map(gene => gene.referenceId), ['g-fs', 'g-n', 'g-low']);
     assert.deepEqual(filteredGenes(genes, 'unresolved_bases').map(gene => gene.referenceId), ['g-n']);
   } finally {

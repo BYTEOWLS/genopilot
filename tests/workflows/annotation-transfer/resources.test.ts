@@ -33,6 +33,7 @@ test('ships a valid annotation-transfer manifest with the planned workflow ident
       'validate-inputs',
       'transfer-annotation',
       'validate-annotation',
+      'sequence-evidence',
       'summarize-results',
       'record-provenance',
       'write-citation',
@@ -48,6 +49,7 @@ test('ships a valid annotation-transfer manifest with the planned workflow ident
       'validate_inputs',
       'transfer_annotation',
       'validate_annotation',
+      'prepare_sequence_evidence',
       'summarize_annotation_transfer',
       'record_annotation_transfer_provenance',
       'write_citation',
@@ -100,6 +102,16 @@ test('pins an installable LiftOn environment including native parasail support',
   assert.ok(environment.pip.has('lifton'));
 });
 
+
+test('keeps extraction and support alignment environments separate and exactly pinned', async () => {
+  const extraction = await readPinnedEnvironment('sequences');
+  const alignment = await readPinnedEnvironment('alignment', '../support/sequence-comparison/envs/');
+  assert.ok(extraction.conda.has('gffread'));
+  assert.ok(!extraction.conda.has('parasail'));
+  assert.ok(alignment.conda.has('parasail'));
+  assert.ok(!alignment.conda.has('gffread'));
+  assert.ok(alignment.conda.has('python'));
+});
 
 test('references existing packaged workflow files', async () => {
   const manifest = parseWorkflowManifest(await readResource('manifest.yaml'));

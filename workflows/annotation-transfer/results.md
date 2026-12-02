@@ -85,7 +85,7 @@ The scientific status saved by the workflow. A Snakemake process that exits succ
 
 ## Proteins
 
-The summary step rates every coding gene's protein and lists the genes that need a closer look; the workflow's [README](README.md) explains why and how. The tab shows the rating's counts and the list of genes to review; a warning replaces the list when the per-feature table is missing or cannot be read.
+The summary step rates every coding gene's protein and lists the genes that need a closer look; the workflow's [README](README.md) explains why and how. The tab shows the rating's counts and all rated reference coding genes, including unchanged and untransferred genes, with review-reason filters; a warning replaces the list when the per-feature table is missing or cannot be read.
 
 The summary at the top splits the rated genes into three groups, which add up to all of them:
 
@@ -130,6 +130,79 @@ When a gene has several transcripts, the most severe category among them counts,
 
 The *Proteins genome review* section below explains how to check each reason in the browser.
 
+### Sequence comparison
+
+From a gene's detail, press `c` and choose a reference transcript and target copy. Every recorded coding gene is accessible, including unchanged and untransferred genes. Missing or unmatched transcripts are explicit choices, not silently substituted isoforms. Transcripts without CDS stay selectable: their identity, available transcript export and length, and genomic comparison are retained. CDS/protein views explicitly report that the transcript has no annotated CDS; this is not reported as a missing transcript.
+
+Use the sequence-type tabs for genomic DNA, CDS DNA, or amino acids. Extraction runs with the transfer, but alignments do not. Opening an unprepared selection automatically starts the separate support workflow for only this transcript/copy and sequence type. A spinner indicates preparation; there are no manual start controls or live logs on this page. The saved comparison appears automatically when finished. Commands, complete logs, and provenance remain attached to the request. A compatible saved result opens without another process. Until preparation finishes, adjacent reference/target rows are unaligned and do not imply paired positions or differences; both coordinate labels sit above them. Failed preparation is reported on the page without an automatic retry loop; reopening it permits a new linked attempt. Esc cancels unfinished preparation and waits for cleanup before returning. Genomic DNA includes introns; CDS is spliced. Select Previous/Next window with the usual list keys and activate with Enter. The two rows move together through saved global alignment columns; resizing changes the visible width. Esc returns to gene details. `?` opens help without losing the comparison selection. Layout budgets include wrapped shortcuts and the surrounding application banner/footer. Comparison details use tables: reference/target lengths and coding boundaries are separate from length change, exact identity, paired fraction, and window columns. Marker meanings are in `?` Help. Smaller views omit secondary tables while keeping the sequences and selected action visible; if controls cannot fit, enlarge the terminal. Stored evidence is never removed by resizing.
+
+Coordinates are 1-based inclusive: genomic positions for genomic DNA, exported spliced positions for CDS, and residue positions for proteins. gffread removes the first CDS phase's incomplete leading codon bases from its CDS export; diagnostics retain the starting phase and both annotated CDS length (sum of segment lengths) and exported CDS length. Exported CDS coordinates start at 1 after that trimming. Gene-oriented negative strands show decreasing genomic coordinates. Gaps consume no position; protein stop markers are not residues and consume no residue position. A window containing only gaps/stops has no residue range.
+
+Lengths show reference → target and their difference, in nucleotides or amino acids. Protein length excludes stop markers. Spliced transcript lengths include UTRs when annotated. Exact identity is unambiguous exact matches divided by all alignment columns, including gaps and displayed stops. Paired fraction is columns occupied in both rows divided by all columns; it does not establish homology or biological correctness. Neither number replaces LiftOn's ratings.
+
+A vertical bar marks an exact match, `:` compatible ambiguity, `.` an incompatible mismatch, and `-` an alignment gap in either sequence. A shared ambiguous symbol is still uncertain, not confirmed identity. DNA uses A green, C bright blue, G yellow, T red, and ambiguity magenta. Mismatches have problem highlighting; the marker row and literal symbols remain meaningful without color.
+
+Amino acids use one-letter codes. An underlined first residue marks an annotated CDS beginning in phase zero with ATG; methionine elsewhere does not establish a start. Coding-boundary diagnostics state present versus missing-or-partial starts/stops and count internal stops. A supported terminal stop is displayed as `*` even when omitted from gffread's protein FASTA; internal stops are problem-highlighted. Standard-code stop codons are TAA, TAG, and TGA in frame. Partial models and ambiguous codons can make a boundary uncertain. Only the standard genetic code is supported; mitochondrial and exceptional translations are deferred.
+
+For missing transfers, choose a target chromosome/contig and save the inspection decision. Suggestions use names/header aliases and consistent transferred placements; users can choose any target contig. The execution screen shows the exact Snakemake command. Only the inspection may run. A prepared inspection requires a matching comparison and completion provenance with a valid output checksum. A missing, truncated, or inconsistent artifact is shown as incomplete without blocking other inspections or the gene's ordinary comparisons. Pending inspections can be resumed. Selecting an incomplete inspection offers a new linked retry decision; the original decision and all partial files remain unchanged. The same retention rule applies to automatically retried model comparisons when reopening their page. Requests are keyed by source evidence, selection, and the support implementation/settings, so changed inputs do not silently reuse old alignments.
+
+**Target location unverified** means the target sequence was taken from the same numeric interval, not a mapped corresponding gene. A contig choice does not verify the location. Out-of-range intervals are unavailable; an interval extending past the target end is marked clipped. No match here does not prove gene loss. Such an inspection establishes genomic DNA only, never a target CDS or protein. Return to transferred-model evidence to inspect annotated sequences.
+
+### IUPAC nucleotide symbols
+
+| Code | Meaning |
+|---|---|
+| A | Adenine |
+| C | Cytosine |
+| G | Guanine |
+| T | Thymine |
+| R | A or G; purine |
+| Y | C or T; pyrimidine |
+| S | G or C |
+| W | A or T |
+| K | G or T |
+| M | A or C |
+| B | C, G, or T; not A |
+| D | A, G, or T; not C |
+| H | A, C, or T; not G |
+| V | A, C, or G; not T |
+| N | Any base; unknown |
+
+A versus R is compatible but uncertain; C versus R is incompatible. Literal assembly gap symbols are not inferred bases; an interval containing unsupported symbols is unavailable rather than silently altered.
+
+### Amino-acid symbols
+
+| One letter | Three letters | Full name |
+|---|---|---|
+| A | Ala | Alanine |
+| R | Arg | Arginine |
+| N | Asn | Asparagine |
+| D | Asp | Aspartic acid |
+| C | Cys | Cysteine |
+| E | Glu | Glutamic acid |
+| Q | Gln | Glutamine |
+| G | Gly | Glycine |
+| H | His | Histidine |
+| I | Ile | Isoleucine |
+| L | Leu | Leucine |
+| K | Lys | Lysine |
+| M | Met | Methionine |
+| F | Phe | Phenylalanine |
+| P | Pro | Proline |
+| S | Ser | Serine |
+| T | Thr | Threonine |
+| W | Trp | Tryptophan |
+| Y | Tyr | Tyrosine |
+| V | Val | Valine |
+| B | Asx | Aspartic acid or asparagine (D/N) |
+| Z | Glx | Glutamic acid or glutamine (E/Q) |
+| J | Xle | Isoleucine or leucine (I/L) |
+| X | Xaa | Unknown amino acid |
+| U | Sec | Selenocysteine; exceptional translation, not supported here |
+| O | Pyl | Pyrrolysine; exceptional translation, not supported here |
+| * | — | Stop codon, not an amino acid |
+| - | — | Alignment gap, not an amino acid |
+
 ## Files
 
 The run directory and the run's own files are explained in the general run results page.
@@ -145,6 +218,7 @@ Rewrites of this run's GFF3 made with find and replace, listed under the run dir
 | Per-feature transfer table (TSV) | One row per selected reference feature and per target copy, with LiftOn's target identifiers, coordinates, transfer method, lowest identities, and mutation classes. Feature types are the reference types, even when LiftOn emits a coding feature as `gene`. |
 | Metrics (JSON) | All metrics shown on this page with their persisted one-line definitions, in machine-readable form. |
 | Completion summary (JSON) | The entry point read by this application: run status, the metrics, and links to all reports and evidence. |
+| Sequence evidence | `results/sequences/index.json` links extracted per-gene sequences and diagnostics. The directory also holds transcript/CDS/protein FASTAs, gffread coding-status derivatives, and extraction commands. Requested alignments live in `results/sequence-comparisons/`; unverified region inspections in `results/sequence-inspections/`. Each has its own immutable decision and completion provenance, separate from the initial run. |
 | Validation report (JSON) | Every structural validation error and warning found in the transferred GFF3. |
 | Target unresolved bases (BED) | The target's intervals of bases that are not A, C, G, or T, in 0-based BED coordinates: the evidence behind each gene's count of unresolved bases, readable in any genome browser. |
 

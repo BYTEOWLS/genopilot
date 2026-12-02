@@ -21,6 +21,7 @@ export type ResultSection = {id: string; tab: AnnotationTransferTabId; title: st
 
 const reportLabels: Record<string, string> = {
   feature_transfer: 'Per-feature transfer table (TSV)',
+  sequence_evidence: 'Sequence evidence',
   aggregated_metrics: 'Metrics (JSON)',
   completion_summary: 'Completion summary (JSON)',
   validation: 'Validation report (JSON)',
