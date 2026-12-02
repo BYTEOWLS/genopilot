@@ -22,7 +22,8 @@ All notable changes are documented here. Versions follow Semantic Versioning and
 ### Annotation sequence comparisons
 
 - Added gffread reference/target transcript, CDS, and protein exports, coding diagnostics, and run citations.
-- Opening a sequence comparison automatically prepares it through a separate support workflow, with spinner-only progress, automatic result reload, checksum-keyed reuse, and retained retries/logs/provenance.
+- Opening a sequence comparison automatically prepares it through a separate support workflow, with a bright spinner between Ref/Target replaced in-place by alignment markers, automatic result reload, checksum-keyed reuse, and retained retries/logs/provenance. A sole transcript/copy skips redundant selection.
+- Gene details combines gene facts and genomic/CDS/amino-acid comparisons in one tabbed page; Esc returns directly to the protein list.
 - Simplified comparison metadata with shared tables for lengths, coding diagnostics, and alignment metrics; kept reference/target sequence rows together and raised the bounded alignment budget to support longer transcripts.
 - The Proteins tab now includes unchanged and untransferred coding genes, with genomic/CDS/amino-acid comparisons and ambiguity-aware markers.
 - Saved, explicitly unverified same-coordinate inspections support user-selected target chromosomes without rerunning LiftOn.

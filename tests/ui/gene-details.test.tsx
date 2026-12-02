@@ -9,11 +9,14 @@ import {PassThrough, Writable} from 'node:stream';
 import test from 'node:test';
 import React from 'react';
 import {Box, render, Text} from 'ink';
-import {SequenceAlignmentWindow, SequenceComparisonScreen} from '../../src/ui/run-results-screen/sequence-comparison.js';
+import {ThemeProvider} from '@inkjs/ui';
+import {inkTheme} from '../../src/ui/ink-theme.js';
+import {SequenceAlignmentWindow, GeneDetailsScreen} from '../../src/ui/run-results-screen/gene-details.js';
+import type {ReviewGene} from '../../src/workflows/annotation-transfer/proteins.js';
 import {ExitCleanupContext, useExitCleanups} from '../../src/ui/exit-cleanup.js';
 import {readModelComparison} from '../../src/workflows/annotation-transfer/model-comparisons.js';
 import {readExecutionRecords} from '../../src/workflows/run-timing.js';
-import {parseSequenceComparison} from '../../src/workflows/annotation-transfer/sequences.js';
+import {parseSequenceComparison, type SequenceComparison} from '../../src/workflows/annotation-transfer/sequences.js';
 import {parseMarkdown} from '../../src/docs/markdown.js';
 import {comparisonFixture, inspectionFixture, sequenceFixture} from '../workflows/annotation-transfer/sequence-fixture.js';
 import {pressKey, rendered, waitFor, waitForOutput} from '../wait.js';
@@ -50,10 +53,25 @@ function deferred() {
     resolve,
   };
 }
-async function fixture() {
+async function fixture(pairs: 1 | 2 = 2) {
   const directory = await mkdtemp(join(tmpdir(), 'sequence-ui-'));
   await sequenceFixture(directory);
+  if (pairs === 2) {
+    const path = join(directory, 'results/sequences/genes/marker.json');
+    const gene = JSON.parse(await readFile(path, 'utf8'));
+    gene.options.push({
+      ...gene.options[0],
+      reference_transcript: 'second-reference-marker',
+      target_transcript: 'second-target-marker',
+      target_id: 'second-gene-marker',
+      copy_number: 1,
+    });
+    await writeFile(path, JSON.stringify(gene));
+  }
   return directory;
+}
+function spinnerLine(frame: string): number {
+  return frame.split('\n').findIndex(line => /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u.test(line));
 }
 async function pendingComparison(directory: string, mode = 'protein') {
   const genePath = join(directory, 'results/sequences/genes/marker.json');
@@ -68,6 +86,30 @@ async function pendingComparison(directory: string, mode = 'protein') {
   await writeFile(genePath, JSON.stringify(gene));
   return ready;
 }
+const reviewGene: ReviewGene = {
+  referenceId: 'gene-marker',
+  featureType: 'gene',
+  reference: {
+    seqid: 'GENE_REF',
+    start: 4821,
+    end: 5000,
+    strand: '-',
+  },
+  target: {
+    id: 'target-gene-marker',
+    seqid: 'GENE_TGT',
+    start: 100,
+    end: 279,
+    strand: '+',
+  },
+  transferMethod: 'TAIL42',
+  proteinIdentity: 0.75,
+  mutations: ['frameshift'],
+  category: 'disrupted',
+  liftonStatus: ['status-marker'],
+  unresolvedBases: 0,
+  reasons: ['disrupted'],
+};
 const help = async () => [
   {
     id: 'help-marker',
@@ -75,10 +117,10 @@ const help = async () => [
     blocks: parseMarkdown('# Help marker\n\nHELP_PAYLOAD_MARKER\n'),
   },
 ];
-function screen(directory: string, onBack: () => void, wrap: (element: React.ReactNode) => React.ReactNode = element => element, support: Pick<React.ComponentProps<typeof SequenceComparisonScreen>, 'readComparison' | 'executeSupportRun'> = {}) {
+function screen(directory: string, onBack: () => void, wrap: (element: React.ReactNode) => React.ReactNode = element => element, support: Pick<React.ComponentProps<typeof GeneDetailsScreen>, 'readComparison' | 'executeSupportRun'> = {}) {
   const input = new Input();
   const output = new Output();
-  const instance = render(wrap(<SequenceComparisonScreen runDirectory={directory} referenceId="gene-marker" inputActive onBack={onBack} loadHelp={help} {...support} />), {
+  const instance = render(<ThemeProvider theme={inkTheme}>{wrap(<GeneDetailsScreen runDirectory={directory} gene={reviewGene} inputActive onBack={onBack} loadHelp={help} {...support} />)}</ThemeProvider>, {
     stdin: input as unknown as NodeJS.ReadStream,
     stdout: output as unknown as NodeJS.WriteStream,
     interactive: true,
@@ -93,6 +135,127 @@ function screen(directory: string, onBack: () => void, wrap: (element: React.Rea
   };
 }
 
+async function comparisonScreen(...args: Parameters<typeof screen>) {
+  const shown = screen(...args);
+  await waitFor(() => shown.frame().includes(reviewGene.transferMethod), 'the gene facts are shown');
+  await pressKey(shown.input, '\x1b[D');
+  return shown;
+}
+
+test('the Gene tab works without sequence evidence and its sequence tabs return directly to the protein list', async context => {
+  const directory = await mkdtemp(join(tmpdir(), 'gene-details-missing-'));
+  context.after(() => rm(directory, {
+    recursive: true,
+    force: true,
+  }));
+  let backs = 0;
+  let executions = 0;
+  const {input, instance, frame} = screen(directory, () => {
+    backs += 1;
+  }, undefined, {
+    executeSupportRun: async run => {
+      executions += 1;
+      return {
+        ...run,
+        exitCode: 0,
+      };
+    },
+  });
+  context.after(() => instance.unmount());
+  await waitFor(() => frame().includes(reviewGene.transferMethod), 'gene facts open first without sequence files');
+  assert.ok(frame().includes(reviewGene.reference.seqid), frame());
+  assert.equal(spinnerLine(frame()), -1);
+  await pressKey(input, '\r');
+  await pressKey(input, 'c');
+  assert.equal(executions, 0);
+  assert.equal(existsSync(join(directory, 'decisions')), false);
+  await pressKey(input, '\t');
+  await waitFor(() => frame().includes('index.json'), 'the selected sequence tab reports missing evidence');
+  await pressKey(input, '\x1b[Z');
+  await rendered(instance);
+  assert.ok(frame().includes(reviewGene.transferMethod), frame());
+  await pressKey(input, '\x1b[D');
+  await rendered(instance);
+  await pressKey(input, '\x1b');
+  assert.equal(backs, 1);
+  assert.equal(executions, 0);
+});
+
+test('gene facts scroll within a resized viewport and remain available across help', async context => {
+  const directory = await fixture(1);
+  context.after(() => rm(directory, {
+    recursive: true,
+    force: true,
+  }));
+  const {input, output, instance, frame} = screen(directory, () => undefined);
+  context.after(() => instance.unmount());
+  await waitFor(() => frame().includes(reviewGene.transferMethod), 'the gene facts are shown');
+  output.columns = 40;
+  output.rows = 18;
+  output.emit('resize');
+  await waitFor(() => frame().split('\n').length <= output.rows && frame().includes(reviewGene.reference.seqid), 'wrapped facts fit the resized viewport');
+  assert.ok(!frame().includes(reviewGene.transferMethod), frame());
+  for (let page = 0; page < 8 && !frame().includes(reviewGene.transferMethod); page += 1) {
+    await pressKey(input, '\x1b[6~');
+    await rendered(instance);
+  }
+  assert.ok(frame().includes(reviewGene.transferMethod), frame());
+  assert.ok(frame().split('\n').length <= output.rows, frame());
+  await pressKey(input, '?');
+  await waitFor(() => frame().includes('HELP_PAYLOAD_MARKER'), 'help opens from the Gene tab');
+  await pressKey(input, '\x1b');
+  await rendered(instance);
+  assert.ok(frame().includes(reviewGene.transferMethod), frame());
+  for (let page = 0; page < 8; page += 1) {
+    await pressKey(input, '\x1b[5~');
+  }
+  await rendered(instance);
+  assert.ok(frame().includes(reviewGene.reference.seqid), frame());
+});
+
+test('a sole transcript/copy opens directly and omits the pair chooser action', async context => {
+  const directory = await fixture(1);
+  context.after(() => rm(directory, {
+    recursive: true,
+    force: true,
+  }));
+  let backs = 0;
+  const {input, instance, frame} = await comparisonScreen(directory, () => {
+    backs += 1;
+  });
+  context.after(() => instance.unmount());
+  await waitFor(() => frame().includes('||.|'), 'the sole comparison opens without an activation key');
+  await pressKey(input, '\t');
+  await pressKey(input, '\t');
+  await rendered(instance);
+  assert.ok(frame().includes('ref-marker'), frame());
+  await pressKey(input, '\x1b[B');
+  await pressKey(input, '\x1b[B');
+  await pressKey(input, '\r');
+  await waitFor(() => frame().includes('alternate-marker'), 'the third action opens contigs rather than a redundant chooser');
+  await pressKey(input, '\x1b');
+  await rendered(instance);
+  assert.ok(frame().includes('ref-marker'), frame());
+  await pressKey(input, '\x1b');
+  assert.equal(backs, 1);
+});
+
+test('multiple transcript/copy pairs keep the chooser and open the selected evidence', async context => {
+  const directory = await fixture();
+  context.after(() => rm(directory, {
+    recursive: true,
+    force: true,
+  }));
+  const {input, instance, frame} = await comparisonScreen(directory, () => undefined);
+  context.after(() => instance.unmount());
+  await waitFor(() => frame().includes('second-gene-marker'), 'the available pairs are shown');
+  assert.ok(!frame().includes('MAV*'), frame());
+  await pressKey(input, '\x1b[B');
+  await pressKey(input, '\r');
+  await waitFor(() => frame().includes('||.|'), 'the selected comparison opens');
+  assert.ok(frame().includes('second-reference-marker') && frame().includes('second-target-marker'), frame());
+});
+
 test('selects transcript evidence, switches sequence types, pages synchronously and preserves state across help/resizing', async context => {
   const directory = await fixture();
   context.after(() => rm(directory, {
@@ -100,7 +263,7 @@ test('selects transcript evidence, switches sequence types, pages synchronously 
     force: true,
   }));
   let backs = 0;
-  const {input, output, instance} = screen(directory, () => {
+  const {input, output, instance} = await comparisonScreen(directory, () => {
     backs += 1;
   });
   context.after(() => instance.unmount());
@@ -111,6 +274,7 @@ test('selects transcript evidence, switches sequence types, pages synchronously 
   assert.ok(output.text.includes('MAV*') && output.text.includes('MAA*'));
   assert.ok(output.text.includes('||.|'));
   output.text = '';
+  await pressKey(input, '\t');
   await pressKey(input, '\t');
   await rendered(instance);
   assert.ok(output.text.includes('5000–4933') && output.text.includes('100–167'));
@@ -146,7 +310,7 @@ test('manual contig selection requires an explicit save and only prepares a Snak
     recursive: true,
     force: true,
   }));
-  const {input, output, instance} = screen(directory, () => undefined);
+  const {input, output, instance} = await comparisonScreen(directory, () => undefined);
   context.after(() => instance.unmount());
   await waitForOutput(() => output.text, text => text.includes('transcript-marker'));
   await pressKey(input, '\r');
@@ -185,7 +349,7 @@ test('automatically prepares only the opened comparison and refreshes its saved 
   let executions = 0;
   const finish = deferred();
   context.after(() => finish.resolve());
-  const {input, output, instance, frame} = screen(directory, () => undefined, undefined, {
+  const {input, output, instance, frame} = await comparisonScreen(directory, () => undefined, undefined, {
     readComparison: async (selection, signal) => {
       const result = await readModelComparison(selection, signal);
       reads += 1;
@@ -239,8 +403,9 @@ test('automatically prepares only the opened comparison and refreshes its saved 
     },
   });
   context.after(() => instance.unmount());
-  await waitFor(() => reads === 1, 'saved comparison lookup finished');
+  await waitFor(() => frame().includes('second-gene-marker'), 'the transcript/copy chooser is ready');
   await rendered(instance);
+  assert.equal(reads, 0);
   assert.equal(executions, 0);
   await pressKey(input, '\r');
   await waitFor(() => executions === 1, 'opening the comparison started support execution');
@@ -248,14 +413,47 @@ test('automatically prepares only the opened comparison and refreshes its saved 
   assert.ok(frame().includes('MAV*') && frame().includes('MAA*'), frame());
   assert.ok(!frame().includes('||.|'), frame());
   assert.ok(!frame().includes('/support/sequence-comparison/Snakefile'), frame());
+  const busyFrame = frame().split('\n');
+  const feedbackRow = spinnerLine(frame());
+  const referenceRow = busyFrame.findIndex(line => line.includes('MAV*'));
+  const targetRow = busyFrame.findIndex(line => line.includes('MAA*'));
+  assert.equal(feedbackRow, referenceRow + 1);
+  assert.equal(targetRow, feedbackRow + 1);
+  assert.ok(!frame().includes('75.0%'), frame());
+  assert.equal(busyFrame.filter(line => /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u.test(line)).length, 1);
+  await pressKey(input, '\t');
+  await rendered(instance);
+  assert.ok(frame().includes(reviewGene.transferMethod), frame());
+  assert.equal(executions, 1);
+  assert.ok(spinnerLine(frame()) >= 0, frame());
   await pressKey(input, '\t');
   await rendered(instance);
   assert.ok(frame().includes('ref-marker'), frame());
+  assert.ok(spinnerLine(frame()) > frame().split('\n').findIndex(line => line.includes('› ')), frame());
+  await pressKey(input, '\x1b[D');
   await pressKey(input, '\x1b[D');
   await rendered(instance);
+  output.columns = 40;
+  output.rows = 24;
+  output.emit('resize');
+  await rendered(instance);
+  assert.ok(frame().includes('MAV*') && frame().includes('MAA*'), frame());
+  assert.equal(spinnerLine(frame()), frame().split('\n').findIndex(line => line.includes('MAV*')) + 1);
+  assert.equal(frame().split('\n').findIndex(line => line.includes('MAA*')), spinnerLine(frame()) + 1);
+  assert.ok(frame().split('\n').length <= output.rows, frame());
+  output.columns = 80;
+  output.rows = 40;
+  output.emit('resize');
+  await rendered(instance);
+  assert.equal(spinnerLine(frame()), feedbackRow);
   assert.equal(executions, 1);
   finish.resolve();
-  await waitFor(() => reads >= 2 && frame().includes('||.|'), 'saved alignment was reloaded automatically');
+  await waitFor(() => reads >= 2 && frame().includes('||.|') && spinnerLine(frame()) === -1, 'saved alignment was reloaded and loading feedback cleared');
+  assert.equal(frame().split('\n').length, busyFrame.length);
+  assert.equal(frame().split('\n')[feedbackRow]!.trim(), '||.|');
+  assert.equal(frame().split('\n').findIndex(line => line.includes('MAV*')), referenceRow);
+  assert.equal(frame().split('\n').findIndex(line => line.includes('MAA*')), targetRow);
+  assert.equal(frame().split('\n').findIndex(line => line.includes('› ')), busyFrame.findIndex(line => line.includes('› ')));
   assert.ok(frame().includes('MAV*') && frame().includes('MAA*'), frame());
   assert.equal(executions, 1);
   const saved = await readModelComparison({
@@ -271,7 +469,7 @@ test('automatically prepares only the opened comparison and refreshes its saved 
   assert.ok(timing[0]!.command.includes('/support/sequence-comparison/Snakefile'));
   assert.equal(existsSync(join(directory, 'timing.yaml')), false);
   instance.unmount();
-  const reopened = screen(directory, () => undefined, undefined, {
+  const reopened = await comparisonScreen(directory, () => undefined, undefined, {
     executeSupportRun: async () => {
       executions += 1;
       throw new Error('A saved comparison must not start a process.');
@@ -284,15 +482,15 @@ test('automatically prepares only the opened comparison and refreshes its saved 
   assert.equal(executions, 1);
 });
 
-test('automatic preparation reports failures without continuously retrying them', async context => {
-  const directory = await fixture();
+test('a sole pending comparison prepares immediately and reports failures without retry loops', async context => {
+  const directory = await fixture(1);
   context.after(() => rm(directory, {
     recursive: true,
     force: true,
   }));
   await pendingComparison(directory);
   let calls = 0;
-  const {input, output, instance, frame} = screen(directory, () => undefined, undefined, {
+  const {input, output, instance, frame} = await comparisonScreen(directory, () => undefined, undefined, {
     executeSupportRun: async () => {
       calls += 1;
       throw new Error('preparation-failure-marker');
@@ -300,14 +498,66 @@ test('automatic preparation reports failures without continuously retrying them'
   });
   context.after(() => instance.unmount());
   await waitForOutput(() => output.text, text => text.includes('transcript-marker'));
-  await pressKey(input, '\r');
-  await waitFor(() => frame().includes('preparation-failure-marker'), 'failure is visible on the comparison');
+  await waitFor(() => frame().includes('preparation-failure-marker'), 'automatic preparation failure is visible without an activation key');
   assert.ok(frame().includes('MAV*') && frame().includes('MAA*'), frame());
+  await pressKey(input, '\t');
   await pressKey(input, '\t');
   await rendered(instance);
   await pressKey(input, '\x1b[D');
+  await pressKey(input, '\x1b[D');
   await waitFor(() => frame().includes('preparation-failure-marker'), 'returning to the failed selection keeps its diagnostic');
   assert.equal(calls, 1);
+});
+
+test('saved comparison lookup does not block tab navigation or returning to the protein list', async context => {
+  const directory = await fixture();
+  context.after(() => rm(directory, {
+    recursive: true,
+    force: true,
+  }));
+  await pendingComparison(directory);
+  const lookup = deferred();
+  context.after(() => lookup.resolve());
+  let reading = false;
+  let backs = 0;
+  const {input, instance, frame} = await comparisonScreen(directory, () => {
+    backs += 1;
+  }, undefined, {
+    readComparison: async () => {
+      reading = true;
+      await lookup.promise;
+      return undefined;
+    },
+    executeSupportRun: async (run, _output, signal) => {
+      assert.ok(signal);
+      await new Promise<void>(resolve => {
+        if (signal.aborted) {
+          resolve();
+        } else {
+          signal.addEventListener('abort', () => resolve(), {
+            once: true,
+          });
+        }
+      });
+      return {
+        ...run,
+        exitCode: null,
+      };
+    },
+  });
+  context.after(() => instance.unmount());
+  await waitFor(() => frame().includes('second-gene-marker'), 'the chooser is ready');
+  await pressKey(input, '\r');
+  await waitFor(() => reading, 'saved comparison lookup is in progress');
+  await pressKey(input, '\t');
+  await rendered(instance);
+  assert.ok(frame().includes(reviewGene.transferMethod), frame());
+  await pressKey(input, '\x1b[D');
+  await rendered(instance);
+  assert.ok(frame().includes('MAV*'), frame());
+  await pressKey(input, '\x1b');
+  await waitFor(() => backs === 1, 'back finishes without waiting for the saved-result lookup');
+  lookup.resolve();
 });
 
 test('back and confirmed exit cancel automatic preparation and wait for process cleanup', async context => {
@@ -332,7 +582,7 @@ test('back and confirmed exit cancel automatic preparation and wait for process 
       const aborted = deferred();
       const release = deferred();
       context.after(() => release.resolve());
-      const {input, output, instance} = screen(directory, () => {
+      const {input, output, instance, frame} = await comparisonScreen(directory, () => {
         backs += 1;
       }, element => <WithCleanup>{element}</WithCleanup>, {
         executeSupportRun: async (run, _output, signal) => {
@@ -352,6 +602,9 @@ test('back and confirmed exit cancel automatic preparation and wait for process 
       await waitForOutput(() => output.text, text => text.includes('transcript-marker'));
       await pressKey(input, '\r');
       await waitFor(() => calls === 1, 'automatic preview started');
+      await pressKey(input, '\t');
+      await rendered(instance);
+      assert.ok(frame().includes(reviewGene.transferMethod), frame());
       let finishedExit: Promise<void> | undefined;
       if (exit === 'back') {
         await pressKey(input, '\x1b');
@@ -371,7 +624,47 @@ test('back and confirmed exit cancel automatic preparation and wait for process 
   }
 });
 
-test('unaligned rows are adjacent and their coordinates stay above both sequences', async () => {
+test('pending comparison uses the marker row without moving sequences or tables on completion', async context => {
+  for (const compact of [false, true]) {
+    await context.test(compact ? 'compact' : 'full', async context => {
+      const output = new Output();
+      output.columns = compact ? 40 : 80;
+      const pair = comparisonFixture(true);
+      const element = (comparison: SequenceComparison) => <ThemeProvider theme={inkTheme}>
+        <SequenceAlignmentWindow comparison={comparison} mode="protein" offset={0} width={30} compact={compact} />
+      </ThemeProvider>;
+      const instance = render(element(parseSequenceComparison({
+        status: 'pending',
+        reason: 'pending-comparison-marker',
+        reference: pair.reference,
+        target: pair.target,
+      })), {
+        stdout: output as unknown as NodeJS.WriteStream,
+        interactive: true,
+        patchConsole: false,
+      });
+      context.after(() => instance.unmount());
+      const frame = (): string => stripVTControlCharacters(output.text.split('\x1b[G').at(-1) ?? '').trimEnd();
+      await rendered(instance);
+      const before = frame().split('\n');
+      const reference = before.findIndex(line => line.includes('MAV*'));
+      const target = before.findIndex(line => line.includes('MAA*'));
+      assert.equal(spinnerLine(frame()), reference + 1);
+      assert.equal(target, reference + 2);
+      assert.ok(!frame().includes('75.0%'), frame());
+      instance.rerender(element(parseSequenceComparison(pair)));
+      await rendered(instance);
+      const after = frame().split('\n');
+      assert.equal(spinnerLine(frame()), -1);
+      assert.equal(after.findIndex(line => line.includes('MAV*')), reference);
+      assert.equal(after.findIndex(line => line.includes('MAA*')), target);
+      assert.equal(after[reference + 1]!.trim(), pair.markers);
+      assert.equal(after.length, before.length);
+    });
+  }
+});
+
+test('unavailable comparisons keep rows adjacent and coordinates above both sequences', async () => {
   const output = new Output();
   const pair = comparisonFixture();
   const instance = render(<SequenceAlignmentWindow comparison={parseSequenceComparison({
@@ -463,7 +756,7 @@ test('missing sequence artifacts remain a failure view that can be left', async 
     force: true,
   }));
   let backed = false;
-  const {input, output, instance} = screen(directory, () => {
+  const {input, output, instance} = await comparisonScreen(directory, () => {
     backed = true;
   });
   context.after(() => instance.unmount());
@@ -487,7 +780,7 @@ test('wrapped chrome and exceptional diagnostic tables stay within the viewport 
     start: 'missing-or-partial',
   });
   await writeFile(genePath, JSON.stringify(gene));
-  const {input, output, instance, frame} = screen(directory, () => undefined);
+  const {input, output, instance, frame} = await comparisonScreen(directory, () => undefined);
   context.after(() => instance.unmount());
   await waitForOutput(() => output.text, text => text.includes('transcript-marker'));
   await pressKey(input, '\r');
@@ -516,7 +809,7 @@ test('surrounding application banners and footers are included in the resize bud
     recursive: true,
     force: true,
   }));
-  const {input, output, instance, frame} = screen(directory, () => undefined, element => <Box flexDirection="column" paddingX={1}>
+  const {input, output, instance, frame} = await comparisonScreen(directory, () => undefined, element => <Box flexDirection="column" paddingX={1}>
     <Box borderStyle="round" flexDirection="column" paddingX={1}>
       <Text>{'metadata-marker '.repeat(5)}</Text>
       <Text>{'description-marker '.repeat(4)}</Text>
@@ -549,7 +842,7 @@ test('returning to model evidence activates the action that is visibly selected 
     force: true,
   }));
   await inspectionFixture(directory);
-  const {input, output, instance, frame} = screen(directory, () => undefined);
+  const {input, output, instance, frame} = await comparisonScreen(directory, () => undefined);
   context.after(() => instance.unmount());
   await waitForOutput(() => output.text, text => text.includes('transcript-marker'));
   await pressKey(input, '\r');
@@ -582,7 +875,7 @@ test('an incomplete inspection does not hide model evidence and an explicit retr
   await writeFile(original.artifactPath, '{\n');
   const originals = [original.decisionPath, original.artifactPath, original.provenancePath];
   const before = await Promise.all(originals.map(path => readFile(path)));
-  const {input, output, instance, frame} = screen(directory, () => undefined);
+  const {input, output, instance, frame} = await comparisonScreen(directory, () => undefined);
   context.after(() => instance.unmount());
   await waitForOutput(() => output.text, text => text.includes('transcript-marker'));
   await pressKey(input, '\r');

@@ -20,10 +20,12 @@ import {
 import {executeSnakemakeRun} from '../../workflows/execution.js';
 import {readModelComparison, type ModelComparisonRequest} from '../../workflows/annotation-transfer/model-comparisons.js';
 import {prepareComparison} from '../../workflows/annotation-transfer/prepare-comparison.js';
+import {geneFacts, type ReviewGene} from '../../workflows/annotation-transfer/proteins.js';
 import type {DocumentsLoader} from '../../docs/documents.js';
 import {EditPage, Page} from '../components/page.js';
 import {Section} from '../components/section.js';
 import {Table} from '../components/table.js';
+import {ParameterList, parameterLabelWidth} from '../components/parameter-list.js';
 import {SelectableList, SelectableTable} from '../components/selectable-list.js';
 import {TabBar} from '../components/tabs.js';
 import {MarkdownDocumentPage} from '../components/markdown-document-page.js';
@@ -32,7 +34,11 @@ import {sanitizeTerminalText} from '../sanitize.js';
 import {useHomeSuspension} from '../home-navigation.js';
 import {useExitCleanup} from '../exit-cleanup.js';
 
-const modes = [
+const tabs = [
+  {
+    id: 'gene',
+    label: 'Gene',
+  },
   {
     id: 'genomic',
     label: 'Genomic DNA',
@@ -58,6 +64,7 @@ type ReadyEvidence = {
   gene: GeneSequenceEvidence;
   inspections: SequenceInspection[];
 };
+type GeneTab = 'gene' | SequenceMode;
 type View = 'options' | 'comparison' | 'contigs' | 'confirm' | 'inspections' | 'execute';
 type ActionId = 'previous' | 'next' | 'pairs' | 'contigs' | 'inspections' | 'model';
 
@@ -110,7 +117,7 @@ function SequenceRow({sequence, markers, protein, offset, terminalColumn, firstC
   })}</Text>;
 }
 
-export function SequenceAlignmentWindow({comparison, mode, offset, width, referenceDiagnostic, targetDiagnostic, compact = false, onFullHeight}: {
+export function SequenceAlignmentWindow({comparison, mode, offset, width, referenceDiagnostic, targetDiagnostic, compact = false, loadingLabel, onFullHeight}: {
   comparison: SequenceComparison;
   mode: SequenceMode;
   offset: number;
@@ -118,6 +125,7 @@ export function SequenceAlignmentWindow({comparison, mode, offset, width, refere
   referenceDiagnostic?: TranslationDiagnostic;
   targetDiagnostic?: TranslationDiagnostic;
   compact?: boolean;
+  loadingLabel?: string;
   onFullHeight?: (height: number) => void;
 }): React.JSX.Element {
   const windowRef = useRef<DOMElement>(null);
@@ -128,56 +136,64 @@ export function SequenceAlignmentWindow({comparison, mode, offset, width, refere
     }
   }, [compact, metrics.height, onFullHeight]);
   const protein = mode === 'protein';
-  const sequenceTable = <Table header={['Sequence', 'Reference', 'Target']} rows={sequenceDetailRows(comparison, mode, referenceDiagnostic, targetDiagnostic)} />;
-  if (comparison.status !== 'ready') {
-    return <Box ref={windowRef} flexDirection="column"><Section title="Sequences · unaligned" marginTop={0}>
-      {comparison.status === 'pending' ? <Spinner label="Preparing comparison…" /> : <Text wrap="truncate">{sanitizeTerminalText(comparison.reason ?? 'Comparison unavailable.')}</Text>}
-      <Text wrap="truncate">Positions are not paired; no differences inferred.</Text>
-      {(['reference', 'target'] as const).map(role => {
-        const side = comparison[role];
-        return <Text key={role} wrap="truncate">{role === 'reference' ? 'Reference' : 'Target   '} {side.status === 'ready' ? `${sanitizeTerminalText(side.seqid ?? '')} ${windowCoordinates(side.sequence, side, offset, width, protein)}${side.clipped ? ' [clipped]' : ''}` : sanitizeTerminalText(side.reason)}</Text>;
-      })}
-      {(['reference', 'target'] as const).map(role => {
-        const side = comparison[role];
-        const diagnostic = role === 'reference' ? referenceDiagnostic : targetDiagnostic;
-        return <Text key={role}>{role === 'reference' ? 'Ref  ' : 'Tgt  '}{side.status === 'ready' ? <SequenceRow sequence={side.sequence.slice(offset, offset + width)} markers="" protein={protein} offset={offset} firstColumn={0} terminalColumn={diagnostic?.stop === 'present' ? side.sequence.length - 1 : -1} startPresent={protein && diagnostic?.start === 'present'} /> : '—'}</Text>;
-      })}
-      {!compact ? <Section title="Sequence details">{sequenceTable}</Section> : null}
-    </Section></Box>;
-  }
-  const left = comparison.alignedReference.slice(offset, offset + width);
-  const right = comparison.alignedTarget.slice(offset, offset + width);
-  const markers = comparison.markers.slice(offset, offset + width);
+  const ready = comparison.status === 'ready';
+  const pending = comparison.status === 'pending';
+  const row = (role: 'reference' | 'target'): string => {
+    if (ready) {
+      return role === 'reference' ? comparison.alignedReference : comparison.alignedTarget;
+    }
+    const side = comparison[role];
+    return side.status === 'ready' ? side.sequence : '';
+  };
+  const markers = ready ? comparison.markers.slice(offset, offset + width) : '';
   const coordinates = (role: 'reference' | 'target'): string => {
     const side = comparison[role];
-    const row = role === 'reference' ? comparison.alignedReference : comparison.alignedTarget;
-    const position = windowCoordinates(row, side, offset, width, protein);
-    const locus = side.status === 'ready' && side.seqid ? `${side.seqid} ` : '';
-    return `${locus}${position}${side.status === 'ready' && side.step < 0 ? ' (−)' : ''}${side.status === 'ready' && side.clipped ? ' [clipped]' : ''}`;
+    if (side.status !== 'ready') {
+      return side.reason;
+    }
+    return `${side.seqid ? `${side.seqid} ` : ''}${windowCoordinates(row(role), side, offset, width, protein)}${side.step < 0 ? ' (−)' : ''}${side.clipped ? ' [clipped]' : ''}`;
   };
-  return <Box ref={windowRef} flexDirection="column"><Section title="Aligned sequences" marginTop={0}>
+  const sequence = (role: 'reference' | 'target'): React.JSX.Element => {
+    const diagnostic = role === 'reference' ? referenceDiagnostic : targetDiagnostic;
+    const value = row(role);
+    return <Text>{role === 'reference' ? 'Ref  ' : 'Tgt  '}{comparison[role].status === 'ready' ? <SequenceRow
+      sequence={value.slice(offset, offset + width)}
+      markers={markers}
+      protein={protein}
+      offset={offset}
+      firstColumn={ready ? value.search(/[A-Z]/) : 0}
+      terminalColumn={diagnostic?.stop === 'present' ? value.replace(/-+$/, '').length - 1 : -1}
+      startPresent={protein && diagnostic?.start === 'present'}
+    /> : '—'}</Text>;
+  };
+  const columns = `${String(offset + 1)}–${String(Math.min(offset + width, comparison.markers.length))}/${String(comparison.markers.length)}`;
+  return <Box ref={windowRef} flexDirection="column"><Section title={ready ? 'Aligned sequences' : 'Sequences · unaligned'} marginTop={0}>
     <Text wrap="truncate">Reference {sanitizeTerminalText(coordinates('reference'))}</Text>
     <Text wrap="truncate">Target    {sanitizeTerminalText(coordinates('target'))}</Text>
-    <Text>Ref  <SequenceRow sequence={left} markers={markers} protein={protein} offset={offset} firstColumn={comparison.alignedReference.search(/[A-Z]/)} terminalColumn={referenceDiagnostic?.stop === 'present' ? comparison.alignedReference.replace(/-+$/, '').length - 1 : -1} startPresent={protein && referenceDiagnostic?.start === 'present'} /></Text>
-    <Text>     {[...markers].map((mark, index) => <Text key={index} color={mark === '.' ? 'red' : mark === ':' ? 'yellow' : undefined} bold={mark === '.'}>{mark}</Text>)}</Text>
-    <Text>Tgt  <SequenceRow sequence={right} markers={markers} protein={protein} offset={offset} firstColumn={comparison.alignedTarget.search(/[A-Z]/)} terminalColumn={targetDiagnostic?.stop === 'present' ? comparison.alignedTarget.replace(/-+$/, '').length - 1 : -1} startPresent={protein && targetDiagnostic?.start === 'present'} /></Text>
-    {compact ? <Text wrap="truncate">Columns {String(offset + 1)}–{String(Math.min(offset + width, comparison.markers.length))}/{String(comparison.markers.length)}</Text> : <Section title="Comparison details">
-      {sequenceTable}
+    {sequence('reference')}
+    {pending ? <Box height={1} paddingLeft={5} overflow="hidden">
+      <Spinner label={loadingLabel ?? 'Preparing comparison…'} />
+    </Box> : ready ? <Text>     {[...markers].map((mark, index) => <Text key={index} color={mark === '.' ? 'red' : mark === ':' ? 'yellow' : undefined} bold={mark === '.'}>{mark}</Text>)}</Text> : null}
+    {sequence('target')}
+    {comparison.status === 'unavailable' ? <Text wrap="truncate">{sanitizeTerminalText(comparison.reason ?? 'Comparison unavailable.')}</Text> : null}
+    <Text wrap="truncate">{ready ? compact ? `Columns ${columns}` : ' ' : 'Unaligned: positions are not paired; no differences inferred.'}</Text>
+    {!compact ? <Section title="Comparison details" marginTop={0}>
+      <Table header={['Sequence', 'Reference', 'Target']} rows={sequenceDetailRows(comparison, mode, referenceDiagnostic, targetDiagnostic)} />
       <Table header={['Comparison', 'Value']} rows={[
-        ['Length change', `${String((comparison.targetLength ?? 0) - (comparison.referenceLength ?? 0))} ${protein ? 'aa' : 'nt'}`],
-        ['Exact identity', `${((comparison.identity ?? 0) * 100).toFixed(1)}%`],
-        ['Paired columns', `${((comparison.pairedFraction ?? 0) * 100).toFixed(1)}%`],
-        ['Window columns', `${String(offset + 1)}–${String(Math.min(offset + width, comparison.markers.length))}/${String(comparison.markers.length)}`],
+        ['Length change', ready ? `${String((comparison.targetLength ?? 0) - (comparison.referenceLength ?? 0))} ${protein ? 'aa' : 'nt'}` : '—'],
+        ['Exact identity', ready ? `${((comparison.identity ?? 0) * 100).toFixed(1)}%` : '—'],
+        ['Paired columns', ready ? `${((comparison.pairedFraction ?? 0) * 100).toFixed(1)}%` : '—'],
+        ['Window columns', ready ? columns : '—'],
       ]} />
       <Text dimColor>? — Symbols and interpretation</Text>
-    </Section>}
+    </Section> : null}
   </Section></Box>;
 }
 
-/** Displays saved evidence and requests missing comparisons through Snakemake. */
-export function SequenceComparisonScreen({runDirectory, referenceId, inputActive, onBack, loadHelp, readComparison = readModelComparison, executeSupportRun = executeSnakemakeRun}: {
+/** Gene facts and saved sequence evidence share one page; Snakemake prepares comparisons. */
+export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, onBack, loadHelp, readComparison = readModelComparison, executeSupportRun = executeSnakemakeRun}: {
   runDirectory: string;
-  referenceId: string;
+  gene: ReviewGene;
   inputActive: boolean;
   onBack: () => void;
   loadHelp: DocumentsLoader;
@@ -185,6 +201,13 @@ export function SequenceComparisonScreen({runDirectory, referenceId, inputActive
   executeSupportRun?: typeof executeSnakemakeRun;
 }): React.JSX.Element {
   const {columns, rows} = useWindowSize();
+  const referenceId = reviewGene.referenceId;
+  const facts = geneFacts(reviewGene);
+  const geneContentRef = useRef<DOMElement>(null);
+  const geneMetrics = useBoxMetrics(geneContentRef);
+  const [geneScroll, setGeneScroll] = useState(0);
+  const [tab, setTab] = useState<GeneTab>('gene');
+  const [openedSequences, setOpenedSequences] = useState(false);
   const [evidence, setEvidence] = useState<ReadyEvidence>();
   const [error, setError] = useState<string>();
   const [view, setView] = useState<View>('options');
@@ -240,6 +263,9 @@ export function SequenceComparisonScreen({runDirectory, referenceId, inputActive
   }, []);
   useHomeSuspension(saving || preparing ? 'busy' : undefined);
   useEffect(() => {
+    if (!openedSequences) {
+      return;
+    }
     const controller = new AbortController();
     const load = async (): Promise<void> => {
       try {
@@ -264,6 +290,7 @@ export function SequenceComparisonScreen({runDirectory, referenceId, inputActive
           gene,
           inspections,
         });
+        setView(current => current === 'options' && gene.options.length === 1 ? 'comparison' : current);
         setInspection(current => current ? inspections.find(item => item.id === current.id) ?? current : undefined);
       } catch (failure) {
         if (!controller.signal.aborted) {
@@ -273,12 +300,12 @@ export function SequenceComparisonScreen({runDirectory, referenceId, inputActive
     };
     void load();
     return () => controller.abort();
-  }, [runDirectory, referenceId, reload]);
+  }, [runDirectory, referenceId, reload, openedSequences]);
   const option = evidence?.gene.options[optionIndex];
   useEffect(() => {
     const controller = new AbortController();
     setModelRequest(undefined);
-    if (!evidence || inspection || option?.comparisons[mode].status !== 'pending') {
+    if (tab === 'gene' || view !== 'comparison' || !evidence || inspection || option?.comparisons[mode].status !== 'pending') {
       setReadingRequest(false);
       return () => controller.abort();
     }
@@ -301,7 +328,7 @@ export function SequenceComparisonScreen({runDirectory, referenceId, inputActive
       }
     });
     return () => controller.abort();
-  }, [runDirectory, referenceId, optionIndex, mode, evidence, inspection, reload, readComparison]);
+  }, [runDirectory, referenceId, optionIndex, mode, evidence, inspection, reload, readComparison, tab, view]);
   const selectedRequest = modelRequest?.referenceId === referenceId && modelRequest.optionIndex === optionIndex && modelRequest.mode === mode ? modelRequest : undefined;
   const selectionKey = `${referenceId}:${optionIndex}:${mode}`;
   const windowKey = `${selectionKey}:${columns}:${inspection?.id ?? 'model'}`;
@@ -312,9 +339,14 @@ export function SequenceComparisonScreen({runDirectory, referenceId, inputActive
     });
   }, [windowKey]);
   const preparationFailure = preparationFailures.get(selectionKey);
-  const comparison = inspection && mode === 'genomic' ? inspection.comparison : selectedRequest?.comparison ?? option?.comparisons[mode];
+  const savedComparison = inspection && mode === 'genomic' ? inspection.comparison : selectedRequest?.comparison ?? option?.comparisons[mode];
+  const comparison: SequenceComparison | undefined = savedComparison?.status === 'pending' && preparationFailure ? {
+    ...savedComparison,
+    status: 'unavailable',
+    reason: preparationFailure,
+  } : savedComparison;
   useEffect(() => {
-    if (leaving.current || view !== 'comparison' || inspection || !comparison || comparison.status !== 'pending' || readingRequest || preparing || attempted.current.has(selectionKey)) {
+    if (leaving.current || tab === 'gene' || view !== 'comparison' || inspection || !comparison || comparison.status !== 'pending' || readingRequest || preparing || attempted.current.has(selectionKey)) {
       return;
     }
     attempted.current.add(selectionKey);
@@ -339,7 +371,7 @@ export function SequenceComparisonScreen({runDirectory, referenceId, inputActive
       controller,
       done,
     };
-  }, [view, inspection, comparison, readingRequest, preparing, selectionKey, runDirectory, referenceId, optionIndex, mode, executeSupportRun]);
+  }, [tab, view, inspection, comparison, readingRequest, preparing, selectionKey, runDirectory, referenceId, optionIndex, mode, executeSupportRun]);
   const width = Math.max(1, Math.min(120, columns - 12));
   const length = comparison?.status === 'ready' ? comparison.markers.length : Math.max(
     comparison?.reference.status === 'ready' ? comparison.reference.sequence.length : 0,
@@ -405,10 +437,10 @@ export function SequenceComparisonScreen({runDirectory, referenceId, inputActive
       id: 'next',
       label: `Next window${shownOffset >= maximumOffset ? ' (end)' : ''}`,
     },
-    {
-      id: 'pairs',
+    ...((evidence?.gene.options.length ?? 0) > 1 ? [{
+      id: 'pairs' as const,
       label: 'Choose transcript / target copy',
-    },
+    }] : []),
     {
       id: 'contigs',
       label: 'Inspect target chromosome / contig',
@@ -446,6 +478,7 @@ export function SequenceComparisonScreen({runDirectory, referenceId, inputActive
           setView('confirm');
         } else {
           setInspection(selected);
+          setTab('genomic');
           setMode('genomic');
           setOffset(0);
           setView(selected.state === 'ready' ? 'comparison' : 'execute');
@@ -470,29 +503,32 @@ export function SequenceComparisonScreen({runDirectory, referenceId, inputActive
       }
     }
   };
+  const bodyHeight = Math.max(0, pageRows - chrome.page);
+  const feedbackHeight = Math.min(1, bodyHeight);
+  const availableHeight = bodyHeight - feedbackHeight;
+  const maximumGeneScroll = Math.max(0, geneMetrics.height - availableHeight);
+  const shownGeneScroll = Math.min(geneScroll, maximumGeneScroll);
   useInput((input, key) => {
-    if (saving || readingRequest || leaving.current) {
+    if (saving || leaving.current) {
       return;
     }
     if (key.escape) {
       void back();
     } else if (input === '?') {
       setHelp(true);
-    } else if (key.return && (view === 'confirm' || (columns >= 32 && pageRows >= 18))) {
+    } else if (tab === 'gene' && (key.upArrow || key.downArrow || key.pageUp || key.pageDown)) {
+      const step = key.pageUp || key.pageDown ? Math.max(1, availableHeight) : 1;
+      setGeneScroll(Math.max(0, Math.min(maximumGeneScroll, shownGeneScroll + (key.upArrow || key.pageUp ? -step : step))));
+    } else if (tab !== 'gene' && key.return && (view === 'confirm' || (columns >= 32 && pageRows >= 18))) {
       activate();
     }
   }, {
     isActive: inputActive && !help && (view !== 'execute' || preparing),
   });
   if (help) {
-    return <MarkdownDocumentPage title="Sequence comparison help" load={loadHelp} onClose={() => setHelp(false)} inputActive={inputActive} />;
+    return <MarkdownDocumentPage title="Gene details help" load={loadHelp} onClose={() => setHelp(false)} inputActive={inputActive} />;
   }
-  if (view === 'execute' && inspection) {
-    if (preparing) {
-      return <Page title="Sequence comparison" back="Comparison">
-        <Spinner label="Finishing the current comparison…" />
-      </Page>;
-    }
+  if (view === 'execute' && inspection && !preparing) {
     return <WorkflowExecutionScreen
       configurationPath={join(runDirectory, 'decisions/sequence-inspections', `${inspection.id}.yaml`)}
       prepareRun={runMode => prepareInspectionRun(runDirectory, inspection, runMode)}
@@ -507,6 +543,7 @@ export function SequenceComparisonScreen({runDirectory, referenceId, inputActive
         },
       ]}
       onBack={() => {
+        setTab('genomic');
         setMode('genomic');
         setOffset(0);
         setView('comparison');
@@ -519,7 +556,7 @@ export function SequenceComparisonScreen({runDirectory, referenceId, inputActive
       }}
     />;
   }
-  const title = 'Sequence comparison';
+  const title = 'Gene details';
   const detail = referenceId;
   if (view === 'confirm') {
     return <EditPage
@@ -544,14 +581,23 @@ export function SequenceComparisonScreen({runDirectory, referenceId, inputActive
       </Box>
     </EditPage>;
   }
-  const active = inputActive && !saving && !readingRequest;
-  const availableHeight = Math.max(0, pageRows - chrome.page);
+  const active = inputActive && !saving && !leaving.current;
+  const loading = preparing ? 'Preparing comparison…' : openedSequences && !evidence && !error ? 'Reading sequence evidence…' : readingRequest ? 'Reading saved comparison…' : undefined;
   const smallTerminal = columns < 32 || pageRows < 18;
   let content: React.ReactNode;
-  if (smallTerminal) {
+  let inlineLoading = false;
+  if (tab === 'gene') {
+    content = <Box height={availableHeight} overflow="hidden" flexDirection="column">
+      <Box ref={geneContentRef} marginTop={-shownGeneScroll} flexDirection="column" flexShrink={0}>
+        <Section title="Gene" marginTop={0}>
+          <ParameterList rows={facts} inputActive={false} labelWidth={Math.min(parameterLabelWidth(facts), Math.max(1, Math.floor((columns - 4) * 0.6)))} />
+        </Section>
+      </Box>
+    </Box>;
+  } else if (smallTerminal) {
     content = <Text wrap="truncate">Enlarge the terminal for comparison controls.</Text>;
   } else if (!evidence) {
-    content = error ? <Alert variant="warning">{sanitizeTerminalText(error)}</Alert> : <Text>Reading saved sequence evidence…</Text>;
+    content = error ? <Alert variant="warning">{sanitizeTerminalText(error)}</Alert> : null;
   } else if (view === 'options') {
     content = <Section title="Choose transcript and target copy" marginTop={0}>
       <SelectableTable
@@ -592,34 +638,32 @@ export function SequenceComparisonScreen({runDirectory, referenceId, inputActive
   } else {
     // Tables may wrap: retain their measured full height when switching to compact.
     const hasWindow = comparison !== undefined && !(inspection && mode !== 'genomic');
-    const windowRows = !hasWindow ? 1 : 7;
-    const estimatedFullRows = hasWindow ? (comparison.status === 'ready' ? 17 : 11) + sequenceDetailRows(comparison, mode, inspection ? undefined : option?.diagnostics.reference, inspection ? undefined : option?.diagnostics.target).length : 1;
+    const windowRows = hasWindow ? 7 : 1;
+    const estimatedFullRows = hasWindow ? 17 + sequenceDetailRows(comparison, mode, inspection ? undefined : option?.diagnostics.reference, inspection ? undefined : option?.diagnostics.target).length : 1;
     const fullWindowRows = fullWindow?.key === windowKey ? fullWindow.height : estimatedFullRows;
     const fullRows = 2 + 1 + fullWindowRows + (error ? 1 : 0);
-    const compactRows = 2 + windowRows + (error ? 1 : 0);
+    const compactRows = 1 + windowRows + (error ? 1 : 0);
     // Keep an action row, its position line, and the shared section heading visible.
     const level = columns >= 72 && availableHeight >= fullRows + 4 ? 'full' : availableHeight >= compactRows + 4 ? 'compact' : 'minimal';
     const detailRows = level === 'full' ? fullRows : level === 'compact' ? compactRows : Math.max(0, Math.min(3, availableHeight - 4));
     const actionMargin = detailRows > 0 ? 1 : 0;
     const actionHeight = Math.max(2, Math.min(actions.length + 1, availableHeight - detailRows - actionMargin - 1));
     const showWindow = level !== 'minimal';
+    inlineLoading = showWindow && hasWindow && comparison.status === 'pending';
     content = <>
       {detailRows >= 1 ? <Section title={`${option?.referenceTranscript || 'No reference transcript'} → ${option?.targetTranscript || 'No target transcript'} · copy ${String(option?.copyNumber ?? 0)}`} marginTop={0}>
-        {detailRows >= 2 ? <Text wrap="truncate" dimColor={!inspection} color={inspection ? 'yellow' : undefined}>{inspection ? 'Unverified target location · same-coordinate inspection' : `Transcript ${String(option?.transcriptLengths.reference ?? '—')} → ${String(option?.transcriptLengths.target ?? '—')} nt · ${selectedRequest?.state === 'ready' ? 'saved' : 'transferred-model evidence'}`}</Text> : null}
+        {level === 'full' && detailRows >= 2 ? <Text wrap="truncate" dimColor={!inspection} color={inspection ? 'yellow' : undefined}>{inspection ? 'Unverified target location · same-coordinate inspection' : `Transcript ${String(option?.transcriptLengths.reference ?? '—')} → ${String(option?.transcriptLengths.target ?? '—')} nt · ${selectedRequest?.state === 'ready' ? 'saved' : 'transferred-model evidence'}`}</Text> : null}
       </Section> : null}
       {showWindow ? <Box marginTop={level === 'full' ? 1 : 0} flexDirection="column">
         {inspection && mode !== 'genomic' ? <Text wrap="truncate">No target CDS/protein is established. Return to model evidence.</Text> : comparison ? <SequenceAlignmentWindow
-          comparison={comparison.status === 'pending' && preparationFailure ? {
-            ...comparison,
-            status: 'unavailable',
-            reason: preparationFailure,
-          } : comparison}
+          comparison={comparison}
           mode={mode}
           offset={shownOffset}
           width={width}
           referenceDiagnostic={inspection ? undefined : option?.diagnostics.reference}
           targetDiagnostic={inspection ? undefined : option?.diagnostics.target}
           compact={level === 'compact'}
+          loadingLabel={loading}
           onFullHeight={measureFullWindow}
         /> : <Text wrap="truncate">{sanitizeTerminalText(inspection?.issue ?? 'Inspection pending; open saved inspections to prepare or retry.')}</Text>}
       </Box> : detailRows >= 3 ? <Text wrap="truncate">Enlarge the terminal for sequence rows; choices remain available.</Text> : null}
@@ -641,20 +685,33 @@ export function SequenceComparisonScreen({runDirectory, referenceId, inputActive
     title={title}
     detail={detail}
     onChromeHeight={measureChrome}
-    header={view === 'comparison' && !smallTerminal ? <TabBar
-      tabs={modes}
-      activeId={mode}
+    header={view === 'options' || view === 'comparison' ? <TabBar
+      tabs={tabs}
+      activeId={tab}
       onChange={next => {
-        setMode(next);
-        setOffset(0);
+        setTab(next);
+        if (next !== 'gene') {
+          setOpenedSequences(true);
+          setMode(next);
+          setOffset(0);
+        }
       }}
       inputActive={active}
     /> : undefined}
-    shortcuts={[view === 'comparison' && !smallTerminal && 'Tab/←/→ — Sequence type', !smallTerminal && 'Enter — Activate', '? — Help']}
-    back={view === 'options' || view === 'comparison' ? 'Gene details' : 'Comparison'}
+    shortcuts={[
+      (view === 'options' || view === 'comparison') && 'Tab/←/→ — Switch tab',
+      tab === 'gene' && maximumGeneScroll > 0 && '↑/↓ — Scroll',
+      tab === 'gene' && maximumGeneScroll > 0 && 'PageUp/PageDown — Page',
+      tab !== 'gene' && !smallTerminal && 'Enter — Activate',
+      '? — Help',
+    ]}
+    back={view === 'options' || view === 'comparison' ? 'Protein list' : 'Comparison'}
   >
-    <Box height={availableHeight} overflow="hidden" flexDirection="column">
-      <Box flexDirection="column" flexShrink={0}>{content}</Box>
+    <Box height={bodyHeight} overflow="hidden" flexDirection="column">
+      <Box height={availableHeight} overflow="hidden" flexDirection="column" flexShrink={0}>{content}</Box>
+      <Box height={feedbackHeight} overflow="hidden" flexShrink={0}>
+        {loading && !inlineLoading ? <Spinner label={loading} /> : null}
+      </Box>
     </Box>
   </Page>;
 }

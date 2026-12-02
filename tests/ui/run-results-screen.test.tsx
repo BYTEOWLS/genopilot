@@ -500,10 +500,12 @@ test('the Proteins tab lists the genes in review order and opens and closes a ge
     assert.ok(detail.includes('gene-frame-target') && detail.includes('LiftOn_chaining_algorithm') && detail.includes('60.0%'));
     assert.ok(!detail.includes('gene-low'));
 
-    screen.output.clearOutput();
     await pressKey(screen.input, 'c');
+    await screen.settle();
+    assert.ok(screen.frame().includes('gene-frame-target'));
+    await pressKey(screen.input, TAB);
     await waitForOutput(() => screen.frame(), frame => frame.includes('index.json'));
-    await pressKey(screen.input, ESCAPE);
+    await pressKey(screen.input, SHIFT_TAB);
     await screen.settle();
     assert.ok(screen.frame().includes('gene-frame-target'));
 

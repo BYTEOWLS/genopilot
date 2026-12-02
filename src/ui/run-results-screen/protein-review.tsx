@@ -5,7 +5,6 @@ import type {AnnotationTransferResult} from '../../workflows/annotation-transfer
 import {
   categoryLabels,
   filteredGenes,
-  geneFacts,
   geneLocus,
   identityText,
   proteinCategories,
@@ -15,10 +14,8 @@ import {
   type ProteinFilter,
   type ReviewGene,
 } from '../../workflows/annotation-transfer/proteins.js';
-import {ParameterList, parameterLabelWidth} from '../components/parameter-list.js';
 import {Table} from '../components/table.js';
 import type {Shortcut} from '../components/page.js';
-import {Section} from '../components/section.js';
 import {isListKey, SelectableTable} from '../components/selectable-list.js';
 import {sanitizeTerminalText} from '../sanitize.js';
 import {mutedColor} from '../theme.js';
@@ -55,11 +52,7 @@ function summaryTableRows(proteins: NonNullable<AnnotationTransferResult['protei
   ];
 }
 
-/**
- * The Proteins tab of an annotation-transfer result: the summary step's rating and the genes it
- * listed for review, with their detail. The result screen routes keys here first while the tab
- * is shown, and shows `element` as the tab's content.
- */
+/** The Proteins list owns filtering/selection; its parent opens the selected gene's detail page. */
 export function useProteinReview({result, active, readGenes = readReviewGenes}: {
   result?: AnnotationTransferResult;
   /** Whether the Proteins tab is shown. */
@@ -70,7 +63,6 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
   const [filter, setFilter] = useState<ProteinFilter>('all');
   const [index, setIndex] = useState(0);
   const [detail, setDetail] = useState(false);
-  const [comparison, setComparison] = useState(false);
   const table = result?.reports.feature_transfer?.available ? result.reports.feature_transfer.absolutePath : undefined;
 
   // The table is read once, when the result is shown, so the genome view's Proteins choice has the list too.
@@ -110,19 +102,8 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
     if (!active) {
       return false;
     }
-    if (comparison) {
-      return true;
-    }
     if (detail) {
-      if (input === 'c' && selected) {
-        setComparison(true);
-        return true;
-      }
-      if (key.escape) {
-        setDetail(false);
-        return true;
-      }
-      return key.upArrow || key.downArrow || key.return;
+      return true;
     }
     if (input === 'f' && genes?.state === 'ready') {
       setFilter(proteinFilters[(proteinFilters.indexOf(filter) + 1) % proteinFilters.length]!);
@@ -155,14 +136,6 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
     }
     if (genes.state === 'failed') {
       return <Alert variant="warning">The genes to review cannot be read: {sanitizeTerminalText(genes.message)}</Alert>;
-    }
-    if (detail && selected) {
-      const rows = geneFacts(selected);
-      return (
-        <Section title="Gene">
-          <ParameterList rows={rows.map(row => ({...row, value: sanitizeTerminalText(row.value)}))} inputActive={false} labelWidth={parameterLabelWidth(rows)} />
-        </Section>
-      );
     }
     const categories = proteinCategories.map(category => `${categoryLabels[category]} ${String(proteins.genesByCategory[category])}`);
     const counts = proteinFilters.map(item => `${filterLabels[item]} ${String(item === 'all' ? genes.genes.length : proteins.genesByReviewReason[item])}`);
@@ -208,15 +181,14 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
 
   const listing = active && genes?.state === 'ready' && !detail;
   const shortcuts: Shortcut[] = [
-    active && detail && 'c — Compare sequences',
     listing && 'f — Filter',
     listing && listed.length > 0 && 'Enter — Gene details',
   ];
   return {
     handleInput,
     element,
-    comparison: active && comparison ? selected : undefined,
-    closeComparison: (): void => setComparison(false),
+    detail: active && detail ? selected : undefined,
+    closeDetail: (): void => setDetail(false),
     /** The listed genes in review order, and the selected one, which the genome view follows. */
     listed,
     selected,
@@ -225,7 +197,6 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
     /** Whether the tab shows a list the arrow keys move through, rather than scrolled content. */
     listing,
     shortcuts,
-    back: active && detail ? 'Back to genes' : undefined,
     state: genes,
   };
 }

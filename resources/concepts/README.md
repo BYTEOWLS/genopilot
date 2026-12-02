@@ -33,7 +33,7 @@ Existing supporting step files are retained as contract and implementation histo
 | Concept | Status | Release | Record |
 |---|---|---|---|
 | [Annotation review](completed/annotation-review/concept.md) | done | — | [Tasks](completed/annotation-review/tasks.md) |
-| [Annotation sequence comparison](completed/annotation-sequence-comparison/concept.md) | done | — | [Tasks](completed/annotation-sequence-comparison/tasks.md); automatic preparation, paired rows, and tabular details |
+| [Annotation sequence comparison](completed/annotation-sequence-comparison/concept.md) | done | — | [Tasks](completed/annotation-sequence-comparison/tasks.md); unified gene-details tabs and stable inter-row loading feedback |
 | [Annotation-transfer results](completed/annotation-transfer-results/concept.md) | done | — | Implemented slices, emitted gene-type reconciliation, coding-type recognition, and compatibility contract |
 | [Annotation-transfer workflow](completed/annotation-transfer-workflow/concept.md) | done | — | Workflow design and delivery slices |
 | [Browser view](completed/browser-view/concept.md) | done | — | [Tasks](completed/browser-view/tasks.md); verification limits remain explicit |

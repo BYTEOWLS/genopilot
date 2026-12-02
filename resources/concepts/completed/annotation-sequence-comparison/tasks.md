@@ -24,6 +24,15 @@
 18. [x] Replace dot-separated metrics and coding diagnostics with shared tables, retaining exceptional diagnostics and responsive sequence/action visibility.
 19. [x] Update results documentation and verify the table layout and repository.
 
+20. [x] Reserve bottom-row spinner feedback without inserting loading rows into comparison content; bypass the chooser and its action for a sole transcript/copy.
+21. [x] Test stable feedback placement, single/multiple-option navigation, automatic preparation, resizing, and failures; update documentation and verify.
+
+22. [x] Merge gene facts and sequence modes into one Gene details page, removing the separate comparison transition while retaining on-demand preparation and protein-list state.
+23. [x] Cover tab navigation, lazy/missing evidence, scrolling/resizing, background completion/cancellation, and update documentation; run verification.
+
+24. [x] Move selected-comparison progress into the marker row between Ref/Tgt; preserve sequence/table/action positions and brighten shared spinner styling.
+25. [x] Test full/compact loading-to-result transitions, fallback progress, contrast, non-blocking cache lookups, and unaligned semantics; update documentation and verify.
+
 ## Implementation decisions
 
 - Use Parasail's permissively licensed CLI for global DNA/protein alignment, with explicit nucleotide/protein matrices and gap penalties. EMBOSS was rejected because it would add a GPL dependency. Bound sequence length and cell product before starting; identical sequences need no external alignment. No unbounded Python dynamic programming or new application scheduler.
@@ -43,4 +52,7 @@ Review regressions cover missing-CDS transcript identity/exports, isolated parti
 - Whole-cohort resource calibration and other optional follow-ups are tracked in `resources/later.md`.
 - Automatic-preparation follow-up passed lint, TypeScript tests/typecheck, build, local pack, clean-package verification, and Python discovery with both the default interpreter and pinned runtime/tools. Tests cover verified refresh/reuse, unsafe-plan refusal, failures without retry loops, selection changes, cancellation cleanup on back/confirmed exit, adjacent unaligned rows, and resizing.
 - Tabular-details follow-up passed lint, TypeScript tests/typecheck, build, local pack, clean-package verification, and Python discovery. UI regressions cover separate reference/target cells, exceptional coding diagnostics, wrapped table heights, compact layouts, and retained sequence/action visibility.
+- Bottom-feedback/single-pair follow-up passed all required checks and clean-package verification. UI regressions cover fixed spinner position across selection changes/resizing, an empty reserved row after completion, direct single-pair entry/preparation, retained multi-pair selection, failures, and return navigation.
+- Unified gene-details follow-up passed all required checks and clean-package verification. Tests cover initial Gene facts without sequence files/processes, lazy sequence tabs, direct return to the preserved protein list, gene scrolling/help/resizing, pair selection, and preparation completion/cancellation while visiting Gene.
+- Marker-row spinner follow-up passed all required checks and clean-package verification. Tests cover bright/undimmed styling, in-place spinner-to-marker transitions in full/compact layouts, unchanged sequence/table/action positions, fallback feedback, responsive cache lookup navigation/back, and retained unaligned semantics.
 - The real 14,372 × 14,468 alignment passed locally with `RUN_LARGE_SEQUENCE_COMPARISON_TESTS=1`; the GitHub Actions guard was also verified to skip it even with that flag. CI exercises long-pair policy with a mocked aligner, not a large traceback allocation.

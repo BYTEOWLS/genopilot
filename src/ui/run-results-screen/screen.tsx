@@ -66,7 +66,7 @@ import {useTransferGenomeViews} from './transfer-genome-views.js';
 import {useDerivedRewrites} from './derived-rewrites.js';
 import {Gff3ReplaceScreen} from '../gff3-replace-screen/screen.js';
 import {useProteinReview} from './protein-review.js';
-import {SequenceComparisonScreen} from './sequence-comparison.js';
+import {GeneDetailsScreen} from './gene-details.js';
 import {readReviewGenes as defaultReadReviewGenes} from '../../workflows/annotation-transfer/proteins.js';
 import {cohortConsensusView, consensusIsolateView, consensusSitesView, siteItemId} from '../../workflows/reference-consensus/views.js';
 
@@ -435,7 +435,7 @@ export function RunResultsScreen({
 
   useInput((input, key) => {
     // The find-and-replace screen shown in place of the results handles its own keys, Esc included.
-    if (!inputActive || mode.kind !== 'results' || view === 'help' || derived.opened || proteinReview.comparison) {
+    if (!inputActive || mode.kind !== 'results' || view === 'help' || derived.opened || proteinReview.detail) {
       return;
     }
     if (!transferViews.choosing && derived.handleInput(input, key)) {
@@ -669,12 +669,13 @@ export function RunResultsScreen({
     );
   }
 
-  if (proteinReview.comparison && view === 'results' && mode.kind === 'results') {
-    return <SequenceComparisonScreen
+  if (proteinReview.detail && view === 'results' && mode.kind === 'results') {
+    return <GeneDetailsScreen
+      key={`${runDirectory}:${proteinReview.detail.referenceId}`}
       runDirectory={runDirectory}
-      referenceId={proteinReview.comparison.referenceId}
+      gene={proteinReview.detail}
       inputActive={inputActive}
-      onBack={proteinReview.closeComparison}
+      onBack={proteinReview.closeDetail}
       loadHelp={loadHelp}
     />;
   }
@@ -735,9 +736,6 @@ export function RunResultsScreen({
     '? — Help',
   ];
   let back: string | false = onBack ? 'Back' : false;
-  if (proteinReview.back) {
-    back = proteinReview.back;
-  }
   if (transferViews.back) {
     back = transferViews.back;
   }
