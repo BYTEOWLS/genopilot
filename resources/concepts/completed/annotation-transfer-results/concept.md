@@ -18,6 +18,25 @@ Keep the implementation deliberately small and changeable:
 - Do not build a dynamic plugin system until another real workflow requires one.
 - Generalize or decouple only after a concrete second use demonstrates the boundary.
 
+## Overview and detail navigation
+
+Overview answers what ran, what transferred, what happened to predicted proteins, and where to investigate. Its four shared sections show:
+
+- reference genome/annotation and target in an Input/SourceDB/Name table, with execution failures, missing evidence, and structural-failure safety guidance;
+- mapped versus selected reference features, unmapped features, and additional copies across reference features;
+- the persisted exact/near/review protein groups, their coding-gene denominator and configured threshold, using the same summary as Proteins;
+- selectable routes to Transfer, all assessed coding genes, each review-reason filter, and Validation.
+
+Review reasons overlap; flags are not human-review progress. Protein ratings cover primary coding copies only and do not establish biological correctness. Additional copies do not increase mapping coverage. No new scientific metrics or persisted schemas are introduced; existing runs need no rerun.
+
+The mixed summary/detail layout follows Iterations: shared selection stepping and table rendering, arrows select investigations, and page keys scroll the whole summary. Selection reveals the active row on short terminals. Overview selection survives Help and tab changes. Opening a protein route resets that list's selection and applies its filter. Other tabs keep their existing navigation. Validation follows Proteins. Overview omits completion banners and the duplicate structural-status line. Run Details retains execution and saved scientific status; Validation owns structural status/counts, Files raw paths, and Model Evidence whole-target unresolved-base totals. Overview tables have a top margin; its investigation table raises the shared leading-column cap to keep finding labels readable.
+
+Input tables stretch to the content width so their final column uses the remaining space. Files lists the packaged workflow's three `resolved/` input copies and any original local source paths, with independent existence checks. Remote references use those same run copies; no provider-cache path is guessed. Missing original sources do not invalidate retained copies or require a rerun.
+
+The shared Page owns the single blank line between tab navigation and content. First sections, tables, alerts, and Markdown start flush inside that boundary in both result presenters; later sections keep their own spacing. Tests verify existing tab content and its position, not the absence of removed presentation elements.
+
+Verification and delivery checkboxes: [tasks](tasks.md).
+
 ## Sequence comparison extension
 
 [Annotation sequence comparison](../annotation-sequence-comparison/concept.md) owns the expanded all-coding-gene list, sequence readers, and TUI comparisons. It supersedes the earlier slices' extraction/display exclusions and extends the alpha result contract in place; workflow version remains 1.
@@ -211,6 +230,8 @@ validation-failed
 `source_evidence` links to the raw GFF3 and LiftOn reports and records whether each path was available when the summary was written.
 
 ## Current validation behavior
+
+The result reader loads errors and warnings from the linked validation report, checking its schema, status, and counts against the summary. Every message and original line prefix is retained without grouping. Validation shows Log Level and Message, errors before warnings, with report order within each level. The single source is the transferred-GFF3 validator (`validate_annotation.py`, not LiftOn), so no Source column is needed. The shared selectable table renders only a viewport-sized window even for tens of thousands of findings. Rows are prepared once per loaded report. Missing, unreadable, unsupported, or inconsistent details are marked unavailable without hiding summary metrics; existing runs need no rerun. Workflow result help explains common warnings, possible causes, and the limits of structural validation.
 
 The GFF3 validator preserves a structured failed report instead of failing its own rule. The summarizer therefore always has evidence available and writes:
 

@@ -21,7 +21,7 @@ function columnWidth(title: TableCell | undefined, rows: readonly (readonly Tabl
 }
 
 /** Widest a leading column may grow, so the last column keeps room to wrap. */
-const maximumLeadingColumnWidth = 30;
+const defaultMaximumLeadingColumnWidth = 30;
 
 /** Width the last column claims before the columns share what is left. */
 const minimumLastColumnWidth = 30;
@@ -43,12 +43,15 @@ export function Table({
   selectedRow,
   align = [],
   widthRows = rows,
+  maximumLeadingColumnWidth = defaultMaximumLeadingColumnWidth,
 }: {
   header: readonly TableCell[];
   rows: readonly (readonly TableCell[])[];
   selectedRow?: number;
   align?: readonly ('left' | 'right')[];
   widthRows?: readonly (readonly TableCell[])[];
+  /** Increase the leading-column cap when a selectable table's labels need more room. */
+  maximumLeadingColumnWidth?: number;
 }): React.JSX.Element {
   const selectable = selectedRow !== undefined;
   const widths = header.slice(0, -1).map((title, column) =>

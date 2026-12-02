@@ -6,31 +6,28 @@ Resolved remote inputs remain imported. Their per-file provenance records the pi
 
 ## Overview
 
-The overview shows the execution outcome, the workflow's own status, the target's unresolved bases, and the check of the transferred annotation.
+Overview summarizes the run and provides routes into the evidence:
+
+- **Run outcome:** a table of reference genome, reference annotation, and target genome, with Input, SourceDB, and Name. The Name column uses the remaining terminal width and wraps long values. SourceDB is the saved provider or Local file; Name is the saved accession identifier or local path, not a newly looked-up organism name. Execution failures, missing evidence, and a warning against using structurally invalid annotations stay visible. Saved completion status is on Run Details; structural status and counts are on Validation.
+- **Transfer outcome:** mapped reference features out of the selected set, unmapped features, and additional target copies across reference features. Additional copies do not increase mapping coverage.
+- **Protein outcome:** exact matches, near matches with the configured identity threshold, and genes needing review, with shares of all assessed reference coding genes. Only primary copies are rated. Predicted protein similarity is not biological validation.
+- **Where to look next:** select transfer details, all assessed coding genes, a protein review reason, or structural findings. ↑/↓ selects an investigation; Enter opens its destination. PageUp/PageDown scrolls the whole overview so the summary stays accessible on short terminals. Selection brings the active finding into view. Protein destinations apply the selected filter; Enter on a gene opens details and sequence comparisons. Genome inspection is available from Proteins.
+
+Review reasons overlap and must not be added together. *Needs review* means automatically flagged, not unfinished human review. Zero findings remain selectable. Raw report paths are on Files; whole-target unresolved-base totals are secondary context on Model Evidence.
+
+### Input terminology
+
+A *pinned annotation* means the annotation tied to a specific provider reference, including its release/version where the provider defines one; it does not mean a reviewed or biologically validated annotation. *Imported* describes provenance: the files came from outside this workflow, whether copied locally, downloaded, or reused from a checksum-verified download cache. They were not computed by this run. These terms are kept in reproducibility records rather than repeated in the overview.
 
 ### Run status
 
-The scientific status saved by the workflow. A Snakemake process that exits successfully can still produce a failed validation, so this status, not the process exit, tells whether the result is usable.
+Run Details retains the saved status. A successful Snakemake process can still produce structural errors. Scientific status describes the structural check, not biological correctness.
 
 | Status | Meaning |
 |---|---|
 | `completed` | Transfer finished and the transferred GFF3 passed validation without warnings. |
 | `completed-with-warnings` | Transfer finished and the transferred GFF3 passed validation, but warnings need review. |
-| `validation-failed` | Transfer finished, but the transferred GFF3 has structural errors. All evidence is kept for review; do not use the annotation downstream without fixing the errors. |
-
-### Target sequence
-
-| Item | Meaning |
-|---|---|
-| Target bases that are not A, C, G, or T | The target's bases written as `N`, where its sequence is unknown, and as other codes: IUPAC codes, where it is ambiguous, such as `R` for A or G, and gap characters (`-` or `.`). A codon containing one cannot be translated, so every gene whose coding sequence contains one is listed for review with the reason *unresolved bases* (see *Proteins* below). Lowercase bases, which some assemblies use to mark repeats, count as resolved. The input check warns about these bases before LiftOn runs; the count shown here is the summary step's, from the same target. |
-
-### Transferred GFF3 structural validation
-
-| Item | Meaning |
-|---|---|
-| Status | Result of the structural check of the transferred GFF3: passed or failed. It checks the GFF3 version header, coordinates, strand, CDS phase, identifiers, and parent relationships, not biological correctness. A failed check is a scientific result that is kept for review, not a failed workflow execution. |
-| Errors | Structural problems in the transferred GFF3 that make it unsafe for downstream use. Any error sets the run status to `validation-failed`. The validation report lists each error. |
-| Warnings | Structural findings in the transferred GFF3 that should be reviewed but do not block downstream use. Warnings without errors set the run status to `completed-with-warnings`. |
+| `validation-failed` | Transfer finished, but structural errors must be resolved before downstream use. Evidence is retained. |
 
 ## Transfer
 
@@ -65,6 +62,12 @@ The scientific status saved by the workflow. A Snakemake process that exits succ
 | Target copies by mutation class | For each LiftOn mutation class (see *Mutation classes* below), the number of target copies with at least one transcript carrying it. These are not counts of individual mutation events, and one copy can carry several classes, so the counts can add up to more than the number of target copies. |
 | DNA identity per transcript model | LiftOn aligns each transferred transcript sequence to its reference transcript and records the share of identical aligned positions as `dna_identity`. The summary gives the minimum, mean, and maximum over all transcript models carrying that value; 100% means the transcript sequence is unchanged. |
 | Protein identity per transcript model | LiftOn translates each transferred coding transcript and records the share of identical aligned amino acids against the reference protein as `protein_identity`. Non-coding transcripts carry no value. The summary gives the minimum, mean, and maximum over all transcript models carrying it. Protein identity can stay at 100% while DNA identity is lower, because synonymous changes do not alter the protein. |
+
+### Target sequence
+
+| Item | Meaning |
+|---|---|
+| Target bases that are not A, C, G, or T | The target's bases written as `N`, where its sequence is unknown, and as other codes: IUPAC codes, where it is ambiguous, such as `R` for A or G, and gap characters (`-` or `.`). A codon containing one cannot be translated, so every gene whose coding sequence contains one is listed for review with the reason *unresolved bases* (see *Proteins* below). Lowercase bases, which some assemblies use to mark repeats, count as resolved. The input check warns about these bases before LiftOn runs; the count shown here is the summary step's, from the same target. |
 
 ### Mutation classes
 
@@ -203,9 +206,33 @@ A versus R is compatible but uncertain; C versus R is incompatible. Literal asse
 | * | — | Stop codon, not an amino acid |
 | - | — | Alignment gap, not an amino acid |
 
+## Validation
+
+Validation follows Proteins in the tab bar. It shows structural status and counts, then every saved finding separately, with Log Level and Message columns. Repeated messages are not grouped; original line numbers and report order within each level are retained, with errors before warnings. All findings come from the transferred-GFF3 validator, so no redundant Source column is shown. ↑/↓ selects a finding; PageUp/PageDown moves by a page. Only visible rows are rendered, including after resizing. Files links the raw report. Missing or inconsistent reports are marked unavailable; saved counts remain visible.
+
+| Item | Meaning |
+|---|---|
+| Status | Result of the structural check of the transferred GFF3: passed or failed. It checks the GFF3 version header, coordinates, strand, CDS phase, identifiers, and parent relationships, not biological correctness. A failed check is a scientific result that is kept for review, not a failed workflow execution. |
+| Errors | Structural problems in the transferred GFF3 that make it unsafe for downstream use. Any error sets the run status to `validation-failed`. The validation report lists each error. |
+| Warnings | Structural findings in the transferred GFF3 that should be reviewed but do not block downstream use. Warnings without errors set the run status to `completed-with-warnings`. |
+
+### Common warnings and their causes
+
+These warnings describe GFF3 structure, not confirmed biological changes. The raw LiftOn output is retained unchanged.
+
+| Warning | Cause and interpretation | What to check |
+|---|---|---|
+| `phase should be '.' for non-CDS feature 'exon'` | GFF3 column 8 is a coding phase only for CDS rows. Exons, genes, and transcripts should use `.`. A numeric value on an exon can arise when an exporter carries a CDS phase onto another feature type. The warning alone does not establish which tool introduced it, a frameshift, or an incorrect protein. | Inspect the reported line and compare the reference and raw transferred GFF3. In a reviewed derivative, use `.` for non-CDS rows; do not erase valid CDS phases or overwrite raw evidence. |
+| `ID 'cds-example' is used by 2 feature lines (valid for a shared multi-part feature)` | One discontinuous feature, such as a CDS split across exons, can validly share its ID across several rows. The validator warns whenever an ID repeats; it does not establish whether those rows truly belong to one feature. This is not a count of duplicated genes. | Check that the rows are compatible parts of the same feature: type, sequence, strand, and parent relationships. Keep a legitimate multi-part ID shared; unrelated features with colliding IDs need distinct IDs and consistent Parent references in a reviewed derivative. |
+| `feature has no ID attribute` | A non-exon row has no ID. Some unreferenced features can omit it, but a feature named by another row's Parent must have a matching ID; a missing parent match is an error. | Check the feature's role and parent/child relationships before assigning an ID in a derivative. |
+
 ## Files
 
 The run directory and the run's own files are explained in the general run results page.
+
+### Input files
+
+Reference genome FASTA, reference annotation GFF3, and target genome FASTA are listed as run copies under `resolved/`, relative to the run directory. These are the files the workflow used, for both local and remote inputs. Original local source paths are also shown when recorded. Each path is checked independently and marked missing if unavailable; a removed original does not make its retained run copy unavailable.
 
 ### Derived files
 

@@ -152,6 +152,89 @@ test('loads a valid annotation-transfer summary into a small presentation model'
   }
 });
 
+test('loads persisted validation messages for existing runs', async () => {
+  const directory = await prepareRun();
+  const warning = 'line 42: feature has no ID attribute';
+  await writeFile(join(directory, reports.validation), JSON.stringify({
+    schema_version: 1,
+    status: 'passed',
+    gff3: {
+      errors: [],
+      warnings: [warning],
+    },
+  }));
+  const loaded = await loadWorkflowResult(directory, manifest());
+  assert.equal(loaded.kind, 'compatible');
+  if (isAnnotationTransferResult(loaded)) {
+    assert.deepEqual(loaded.result.validation.warningMessages, [warning]);
+    assert.deepEqual(loaded.result.validation.errorMessages, []);
+    assert.equal(loaded.result.validation.detailsUnavailable, undefined);
+  }
+});
+
+test('retains every finding and its original line number without grouping', async () => {
+  const summary = validSummary();
+  const metrics = summary.metrics as {
+    payload: {
+      validation: {
+        warnings: number;
+      };
+    };
+  };
+  metrics.payload.validation.warnings = 10002;
+  const directory = await prepareRun(summary);
+  await writeFile(join(directory, reports.validation), JSON.stringify({
+    schema_version: 1,
+    status: 'passed',
+    gff3: {
+      errors: [],
+      warnings: [
+        ...Array.from({length: 10000}, (_, index) => `line ${String(index + 1)}: phase should be '.' for non-CDS feature 'exon'`),
+        'line 10001: feature has no ID attribute',
+        'missing pragma',
+      ],
+    },
+  }));
+  const loaded = await loadWorkflowResult(directory, manifest());
+  assert.ok(isAnnotationTransferResult(loaded));
+  const messages = loaded.result.validation.warningMessages!;
+  assert.equal(messages.length, 10002);
+  assert.equal(messages[0], "line 1: phase should be '.' for non-CDS feature 'exon'");
+  assert.equal(messages[9999], "line 10000: phase should be '.' for non-CDS feature 'exon'");
+  assert.equal(messages[10000], 'line 10001: feature has no ID attribute');
+  assert.equal(messages[10001], 'missing pragma');
+});
+
+test('retains summary metrics when validation details are unavailable or inconsistent', async () => {
+  for (const contents of [undefined, '{', JSON.stringify({
+    schema_version: 1,
+    status: 'passed',
+    gff3: {
+      errors: [],
+      warnings: [],
+    },
+  }), JSON.stringify({
+    schema_version: 1,
+    status: 'passed',
+    gff3: {
+      errors: [],
+      warnings: [42],
+    },
+  })]) {
+    const directory = await prepareRun();
+    if (contents !== undefined) {
+      await writeFile(join(directory, reports.validation), contents);
+    }
+    const loaded = await loadWorkflowResult(directory, manifest());
+    assert.equal(loaded.kind, 'compatible');
+    if (isAnnotationTransferResult(loaded)) {
+      assert.equal(loaded.result.validation.warnings, 1);
+      assert.ok(loaded.result.validation.detailsUnavailable);
+      assert.equal(loaded.result.validation.warningMessages, undefined);
+    }
+  }
+});
+
 test('ignores a changed packaged workflow label when stable identity agrees', async () => {
   const directory = await prepareRun();
   const loaded = await loadWorkflowResult(directory, manifest({label: 'A revised label', description: 'Revised presentation.'}));

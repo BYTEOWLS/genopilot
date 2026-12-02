@@ -1,4 +1,4 @@
-import {stat} from 'node:fs/promises';
+import {readFile, stat} from 'node:fs/promises';
 import {isAbsolute, relative, resolve} from 'node:path';
 import {
   ANNOTATION_TRANSFER_WORKFLOW_ID,
@@ -54,7 +54,14 @@ export type AnnotationTransferResult = {
     dnaIdentityByTranscriptModel: IdentitySummary;
     proteinIdentityByTranscriptModel: IdentitySummary;
   };
-  validation: {status: 'passed' | 'failed'; errors: number; warnings: number};
+  validation: {
+    status: 'passed' | 'failed';
+    errors: number;
+    warnings: number;
+    errorMessages?: string[];
+    warningMessages?: string[];
+    detailsUnavailable?: string;
+  };
   /** The protein rating of the summary step. */
   proteins: {
     minimumProteinIdentityPercent: number;
@@ -398,6 +405,40 @@ function parseProteins(value: unknown, issues: Issues): AnnotationTransferResult
     genesByMatch: {exactMatch: byMatch.exact_match, nearMatch: byMatch.near_match, needsReview: byMatch.needs_review}, unresolvedTargetBases};
 }
 
+/** Collapse line-specific findings once at load time, in first-occurrence order. */
+/** Missing or damaged detail reports must not hide otherwise readable summary metrics. */
+async function readValidationDetails(
+  path: ResultPath | undefined,
+  validation: AnnotationTransferResult['validation'],
+): Promise<Partial<AnnotationTransferResult['validation']>> {
+  try {
+    if (!path) {
+      throw new Error('missing report path');
+    }
+    const report = JSON.parse(await readFile(path.absolutePath, 'utf8')) as unknown;
+    const issues: Issues = [];
+    const source = record(report, '$', issues);
+    const gff3 = record(source?.gff3, '$.gff3', issues);
+    const errors = gff3?.errors;
+    const warnings = gff3?.warnings;
+    const messages = (value: unknown): value is string[] =>
+      Array.isArray(value) && value.every(item => typeof item === 'string' && item.length > 0);
+    if (source?.schema_version !== 1 || source.status !== validation.status ||
+        !messages(errors) || !messages(warnings) ||
+        errors.length !== validation.errors || warnings.length !== validation.warnings) {
+      throw new Error('invalid or inconsistent report');
+    }
+    return {
+      errorMessages: errors,
+      warningMessages: warnings,
+    };
+  } catch {
+    return {
+      detailsUnavailable: 'Validation messages unavailable: the report is missing, unreadable, unsupported, or inconsistent with the saved summary.',
+    };
+  }
+}
+
 /** Strictly validates schema v1 and resolves its persisted paths inside the run directory. */
 export async function readAnnotationTransferResult(
   value: unknown,
@@ -535,6 +576,7 @@ export async function readAnnotationTransferResult(
   }
 
   const checkedReports = Object.fromEntries(await Promise.all(Object.entries(reports).map(async ([key, path]) => [key, await checkPath(path)])));
+  Object.assign(validation, await readValidationDetails(checkedReports.validation, validation));
   const checkedEvidence = Object.fromEntries(await Promise.all(Object.entries(evidence).map(async ([key, path]) => [key, await checkPath(path)])));
   return {
     generatedAt, run: runModel, status: summary.status as AnnotationTransferStatus,

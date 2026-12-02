@@ -15,6 +15,17 @@ All notable changes are documented here. Versions follow Semantic Versioning and
 - Verified files support offline reuse across output roots; failed refreshes preserve existing copies.
 - Added provider help and API-key settings in Manage tooling.
 
+### Annotation-transfer results
+
+- Overview shows reference/target inputs in a source/name table, transfer coverage, protein outcomes, and routes into evidence and filtered coding-gene lists, without duplicate completion/structural-status messages. Tables have clearer spacing and wider finding labels. Validation follows Proteins.
+
+- All run-result tabs now use the same gap below navigation, whether they start with a heading, table, alert, or citation text.
+- Overview input names use the available width; Files lists the reference FASTA/GFF3 and target FASTA run copies and original local source paths, with independent availability indicators.
+
+### Annotation-transfer validation
+
+- The paged Validation tab lists every error and warning separately with original line numbers, without grouping or a redundant source column. Help explains common phase and shared-ID warnings and their possible causes. Existing runs are supported.
+
 ### Run progress
 
 - Clearer stage names across workflows, with complementary explanations for running and failed stages and space reserved for wrapped descriptions.

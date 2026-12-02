@@ -45,7 +45,6 @@ import {Page, type Shortcut} from '../components/page.js';
 import {isListKey, selectableTableHeaderLines} from '../components/selectable-list.js';
 import {MarkdownDocumentPage} from '../components/markdown-document-page.js';
 import {Markdown} from '../components/markdown.js';
-import {mutedColor} from '../theme.js';
 import {TabBar} from '../components/tabs.js';
 import {readGeneralDocuments, readRunCitation, readWorkflowDocumentsById, runCitationPath, type Document, type DocumentsLoader} from '../../docs/documents.js';
 import {
@@ -255,6 +254,7 @@ export function RunResultsScreen({
     }, selectedSite ? selectBrowserSite : undefined);
   };
   const [annotationTab, setAnnotationTab] = useState<AnnotationTransferTabId>('overview');
+  const [overviewIndex, setOverviewIndex] = useState(0);
   const proteinReview = useProteinReview({result: annotationTransfer, active: !!annotationTransfer && annotationTab === 'proteins',
     readGenes: readReviewGenes});
   const transferViews = useTransferGenomeViews({loaded: isAnnotationTransferResult(loaded) ? loaded : undefined, runDirectory,
@@ -314,9 +314,8 @@ export function RunResultsScreen({
     }));
   };
 
-  /** Scrolls the least needed to show the row `index` of the table at the top of the content. */
-  const revealRow = (index: number): void => {
-    const line = selectableTableHeaderLines + index;
+  /** Reveals a content line with room for its table header where possible. */
+  const revealLine = (line: number): void => {
     setScrollOffsets(current => {
       let offset = Math.min(current.results, maximumScrollOffset);
       if (line < offset + selectableTableHeaderLines) {
@@ -393,7 +392,7 @@ export function RunResultsScreen({
       const index = Math.max(0, Math.min(consensus.cohorts.length - 1, consensusView.cohortIndex + (key.upArrow ? -1 : 1)));
       // The Sites tab follows the selected cohort, so its list starts over with another one.
       setConsensusView({...consensusView, cohortIndex: index, siteIndex: 0, siteDetail: false});
-      revealRow(index);
+      revealLine(selectableTableHeaderLines + index);
       return true;
     }
     if (isolatesListed && key.return) {
@@ -450,6 +449,13 @@ export function RunResultsScreen({
       return;
     }
     if (transferViews.handleInput(input, key)) {
+      return;
+    }
+    if (annotationTransfer && annotationTab === 'validation' && isListKey(key)) {
+      return;
+    }
+    // Overview shares its investigation selection with a scrollable summary, like Iterations.
+    if (annotationTransfer && annotationTab === 'overview' && (key.upArrow || key.downArrow)) {
       return;
     }
     if (proteinReview.handleInput(input, key)) {
@@ -548,7 +554,7 @@ export function RunResultsScreen({
     : [];
   const metadataSection = (
     <>
-    <SectionList title={'Run Metadata'} items={metadataItems}>
+    <SectionList title={'Run Metadata'} items={metadataItems} marginTop={0}>
       {runMetadata && (runMetadata.workflowId !== manifest.id || runMetadata.workflowVersion !== manifest.workflow_version) ? (
           <Alert variant="warning">
             Saved workflow identity is different from the current one: {sanitizeTerminalText(runMetadata.workflowId)}:v{String(runMetadata.workflowVersion)}
@@ -561,14 +567,14 @@ export function RunResultsScreen({
     </>
   );
   const runDirectorySection = (
-    <SectionList title="Run Directory" items={[]}>
+    <SectionList title="Run Directory" items={[]} marginTop={0}>
       <Box marginTop={1}>
         <Text wrap="truncate-start">{runDirectory}</Text>
       </Box>
     </SectionList>
   );
   const outcomeSection = executionOutcome ? (
-    <Box marginTop={1} flexDirection="column">
+    <Box flexDirection="column">
       <Alert variant={executionOutcome.succeeded ? 'success' : 'error'}>
         {executionOutcome.succeeded
           ? shell
@@ -582,17 +588,18 @@ export function RunResultsScreen({
       {executionOutcome.error ? <Alert variant="error">{sanitizeTerminalText(executionOutcome.error)}</Alert> : null}
     </Box>
   ) : null;
+  const missingEvidenceSection = missingPaths.length > 0 ? (
+    <Alert variant="warning">
+      {String(missingPaths.length)} linked result {missingPaths.length === 1 ? 'path is' : 'paths are'} missing. Available results remain visible below.
+    </Alert>
+  ) : null;
   const statusSection = shell ? (
-    <Box marginTop={1} flexDirection="column">
+    <Box marginTop={executionOutcome ? 1 : 0} flexDirection="column">
       <Alert variant={shell.status.variant}>{sanitizeTerminalText(shell.status.explanation)}</Alert>
-      {missingPaths.length > 0 ? (
-        <Alert variant="warning">
-          {String(missingPaths.length)} linked result {missingPaths.length === 1 ? 'path is' : 'paths are'} missing. Available results remain visible below.
-        </Alert>
-      ) : null}
+      {missingEvidenceSection}
     </Box>
   ) : (
-    <Box marginTop={1} flexDirection="column">
+    <Box marginTop={executionOutcome ? 1 : 0} flexDirection="column">
       <Alert variant="warning">Persisted results cannot be interpreted by this application.</Alert>
       <Text wrap="wrap">{sanitizeTerminalText(incompatible?.error.message ?? 'Unknown compatibility error.')}</Text>
       {incompatible?.error.path ? <Text>{sanitizeTerminalText(incompatible.error.path)}</Text> : null}
@@ -610,7 +617,6 @@ export function RunResultsScreen({
     </Text>
   ) : (
     <Box flexDirection="column">
-      <Text wrap="truncate-start" color={mutedColor}>{resolve(runDirectory, runCitationPath)}</Text>
       <Markdown blocks={citation.blocks ?? []} />
     </Box>
   );
@@ -694,7 +700,7 @@ export function RunResultsScreen({
   }
 
   // A shown selectable list takes the arrow and page keys and adds its own shortcuts.
-  const listShown = proteinReview.listing || (consensusView?.tab === 'isolates' && !consensusView.isolateDetail) ||
+  const listShown = (annotationTransfer && annotationTab === 'validation') || proteinReview.listing || (consensusView?.tab === 'isolates' && !consensusView.isolateDetail) ||
     (consensusView?.tab === 'sites' && !consensusView.siteDetail);
   const listInputActive = inputActive && mode.kind === 'results' && !transferViews.choosing && !derived.choosing;
   const selectConsensusItem = (field: ConsensusListField, index: number): void => {
@@ -722,7 +728,9 @@ export function RunResultsScreen({
   const shortcuts: readonly Shortcut[] = choiceShortcuts ?? [
     (consensus || annotationTransfer) && 'Tab/←/→ — Switch tab',
     tab === 'cohorts' && '↑/↓ — Select',
-    tab !== 'cohorts' && scrolls && '↑/↓ — Scroll',
+    tab !== 'cohorts' && (!annotationTransfer || annotationTab !== 'overview') && scrolls && '↑/↓ — Scroll',
+    annotationTransfer && annotationTab === 'overview' && '↑/↓ — Select',
+    annotationTransfer && annotationTab === 'overview' && 'Enter — Open details',
     ...proteinReview.shortcuts,
     scrolls && 'PageUp/PageDown (or fn + ↑/↓) — Page',
     isolateList && 'Enter — Isolate details',
@@ -799,23 +807,60 @@ export function RunResultsScreen({
               inputActive={listInputActive}
               onSelect={selectConsensusItem}
             />
-          ) : annotationTransfer ? (
+          ) : annotationTransfer && isAnnotationTransferResult(loaded) ? (
             <AnnotationTransferResults
               result={annotationTransfer}
               tab={annotationTab}
-              overviewHeader={<>{outcomeSection}{statusSection}</>}
+              visibleRows={visibleRows}
+              inputActive={listInputActive}
+              overviewHeader={(executionOutcome && !executionOutcome.succeeded) || missingPaths.length > 0 ? (
+                <Box marginTop={1} flexDirection="column">
+                  {executionOutcome && !executionOutcome.succeeded ? outcomeSection : null}
+                  {missingEvidenceSection}
+                </Box>
+              ) : null}
+              configuration={loaded.configuration}
+              runDirectory={runDirectory}
+              pathExists={pathExists}
+              onOpenOverview={destination => {
+                if (destination.tab === 'proteins') {
+                  proteinReview.openFilter(destination.filter);
+                }
+                setAnnotationTab(destination.tab);
+                setScrollOffsets(current => ({
+                  ...current,
+                  results: 0,
+                }));
+              }}
+              overviewIndex={overviewIndex}
+              onSelectOverview={(index, line) => {
+                setOverviewIndex(index);
+                revealLine(line);
+              }}
+              onRevealList={() => setScrollOffsets(current => ({
+                ...current,
+                results: Number.MAX_SAFE_INTEGER,
+              }))}
               filesHeader={<>{runDirectorySection}{derived.section}</>}
               filesFooter={runFilesSection}
-              runDetails={metadataSection}
+              runDetails={(
+                <>
+                  {outcomeSection}
+                  {statusSection}
+                  <Box marginTop={1} flexDirection="column">{metadataSection}</Box>
+                </>
+              )}
               citation={citationSection}
               proteins={proteinReview.element(visibleRows, listInputActive)}
             />
           ) : <>
           {metadataSection}
-          {runDirectorySection}
+          <Box marginTop={1} flexDirection="column">{runDirectorySection}</Box>
           {derived.section}
-          {outcomeSection}
-          {statusSection}
+          <Box marginTop={1} flexDirection="column">
+            {outcomeSection}
+            {statusSection}
+          </Box>
           {runFilesSection}
           </>}
         </Box>

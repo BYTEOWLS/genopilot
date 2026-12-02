@@ -52,6 +52,13 @@ function summaryTableRows(proteins: NonNullable<AnnotationTransferResult['protei
   ];
 }
 
+/** The same persisted protein outcomes on Overview and the gene list. */
+export function ProteinSummary({proteins}: {
+  proteins: AnnotationTransferResult['proteins'];
+}): React.JSX.Element {
+  return <Table header={['Summary', 'Genes', 'Share', 'Meaning']} rows={summaryTableRows(proteins)} align={['left', 'right', 'right']} />;
+}
+
 /** The Proteins list owns filtering/selection; its parent opens the selected gene's detail page. */
 export function useProteinReview({result, active, readGenes = readReviewGenes}: {
   result?: AnnotationTransferResult;
@@ -141,7 +148,7 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
     const counts = proteinFilters.map(item => `${filterLabels[item]} ${String(item === 'all' ? genes.genes.length : proteins.genesByReviewReason[item])}`);
     return (
       <Box flexDirection="column">
-        <Table header={['Summary', 'Genes', 'Share', 'Meaning']} rows={summaryTableRows(proteins)} align={['left', 'right', 'right']} />
+        <ProteinSummary proteins={proteins} />
         <Box marginTop={1} />
         <Text wrap="truncate">
           {String(proteins.ratedGenes)} coding genes rated · minimum protein identity {String(proteins.minimumProteinIdentityPercent)}%
@@ -194,6 +201,11 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
     selected,
     select,
     filter,
+    openFilter: (next: ProteinFilter): void => {
+      setFilter(next);
+      setIndex(0);
+      setDetail(false);
+    },
     /** Whether the tab shows a list the arrow keys move through, rather than scrolled content. */
     listing,
     shortcuts,

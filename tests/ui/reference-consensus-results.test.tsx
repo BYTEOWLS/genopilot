@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {PassThrough, Writable} from 'node:stream';
 import test from 'node:test';
+import {stripVTControlCharacters} from 'node:util';
 import React from 'react';
 import {render} from 'ink';
 import {RunResultsScreen, type CohortRerun} from '../../src/ui/run-results-screen/screen.js';
@@ -223,6 +224,26 @@ function renderScreen(options: {
 function selectedLine(frame: string): string | undefined {
   return frame.split('\n').reverse().find(line => line.includes('›'));
 }
+
+test('every result tab and isolate detail starts one blank line below navigation', async () => {
+  const screen = renderScreen({
+    columns: 240,
+  });
+  try {
+    await screen.settle();
+    let frame = screen.output.readOutput();
+    for (let index = 0; index < 7; index += 1) {
+      const lines = stripVTControlCharacters(frame).split('\n');
+      assert.equal(lines.slice(3).findIndex(line => line.trim().length > 0), 1, `tab ${String(index)}`);
+      frame = await screen.press(TAB);
+    }
+    frame = await screen.press(TAB, ENTER);
+    const lines = stripVTControlCharacters(frame).split('\n');
+    assert.equal(lines.slice(3).findIndex(line => line.trim().length > 0), 1);
+  } finally {
+    screen.unmount();
+  }
+});
 
 test('opens on the overview with the backbone and the active cohort, and keeps run details on their own tab', async () => {
   const screen = renderScreen();

@@ -7,6 +7,7 @@ import {Section} from '../components/section.js';
 export type SectionListProps = {
     title: string,
     description?: string,
+    marginTop?: number,
     items: SectionListItem[],
     children?: React.ReactNode,
 }
@@ -24,11 +25,12 @@ export type SectionListItem = {
 export function SectionList({
                                 title,
                                 description,
+                                marginTop,
                                 items,
                                 children,
                             }: SectionListProps): React.JSX.Element {
     return (
-        <Section title={title}>
+        <Section title={title} marginTop={marginTop}>
             {description && (<Text italic>{description}</Text>)}
             <UnorderedList>
                 {items.map(i => (<UnorderedList.Item key={i.id}>
