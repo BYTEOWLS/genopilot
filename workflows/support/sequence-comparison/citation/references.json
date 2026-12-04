@@ -1,0 +1,56 @@
+{
+  "references": [
+    {
+      "id": "daily2016",
+      "text": "Daily J. Parasail: SIMD C library for global, semi-global, and local pairwise sequence alignments. BMC Bioinformatics 17:81 (2016). https://doi.org/10.1186/s12859-016-0930-z",
+      "authors": [
+        "Daily J"
+      ],
+      "others": false,
+      "type": "article",
+      "title": "Parasail: SIMD C library for global, semi-global, and local pairwise sequence alignments",
+      "journal": "BMC Bioinformatics",
+      "volume": "17",
+      "pages": "81",
+      "year": 2016,
+      "doi": "10.1186/s12859-016-0930-z"
+    },
+    {
+      "id": "molder2025",
+      "text": "Mölder F, Jablonski KP, Letcher B, et al. Sustainable data analysis with Snakemake. F1000Research 10:33 (2025). https://doi.org/10.12688/f1000research.29032.3",
+      "authors": [
+        "Mölder F",
+        "Jablonski KP",
+        "Letcher B"
+      ],
+      "others": true,
+      "type": "article",
+      "title": "Sustainable data analysis with Snakemake",
+      "journal": "F1000Research",
+      "volume": "10",
+      "pages": "33",
+      "year": 2025,
+      "doi": "10.12688/f1000research.29032.3"
+    }
+  ],
+  "tools": [
+    {
+      "name": "Parasail",
+      "versions": [
+        "parasail-aligner"
+      ],
+      "references": [
+        "daily2016"
+      ]
+    },
+    {
+      "name": "Snakemake",
+      "versions": [
+        "snakemake"
+      ],
+      "references": [
+        "molder2025"
+      ]
+    }
+  ]
+}

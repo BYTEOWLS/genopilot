@@ -15,6 +15,35 @@ All notable changes are documented here. Versions follow Semantic Versioning and
 - Verified files support offline reuse across output roots; failed refreshes preserve existing copies.
 - Added provider help and API-key settings in Manage tooling.
 
+### Annotation-transfer results
+
+- Surface degraded LiftOn execution separately from structural validation, including failures in retained evidence.
+- Verify exact protein matches against retained sequence exports; flag sequence disagreements and show incomplete evidence as unverified. Older assessments require explicit refresh; the alpha result contract changes in place without a schema bump.
+- Add explicit assessment-only refresh from Run Details, with restricted Snakemake execution, retained-evidence checks, preserved previous reports, and interruption-safe retry.
+
+- Overview shows reference/target inputs in a source/name table, transfer coverage, protein outcomes, and routes into evidence and filtered coding-gene lists, without duplicate completion/structural-status messages. Tables have clearer spacing and wider finding labels. Validation follows Proteins.
+
+- All run-result tabs now use the same gap below navigation, whether they start with a heading, table, alert, or citation text.
+- Overview input names use the available width; Files lists the reference FASTA/GFF3 and target FASTA run copies and original local source paths, with independent availability indicators.
+
+### Annotation-transfer validation
+
+- The paged Validation tab lists every error and warning separately with original line numbers, without grouping or a redundant source column. Help explains common phase and shared-ID warnings and their possible causes. Existing runs are supported.
+
+### Run progress
+
+- Clearer stage names across workflows, with complementary explanations for running and failed stages and space reserved for wrapped descriptions.
+
+### Annotation sequence comparisons
+
+- Added gffread reference/target transcript, CDS, and protein exports, coding diagnostics, and run citations.
+- Opening a sequence comparison automatically prepares it through a separate support workflow, with a bright spinner between Ref/Target replaced in-place by alignment markers, automatic result reload, checksum-keyed reuse, and retained retries/logs/provenance. A sole transcript/copy skips redundant selection.
+- Gene details combines gene facts and genomic/CDS/amino-acid comparisons in one tabbed page; Esc returns directly to the protein list.
+- Simplified comparison metadata with shared tables for lengths, coding diagnostics, and alignment metrics; kept reference/target sequence rows together and raised the bounded alignment budget to support longer transcripts.
+- The Proteins tab now includes unchanged and untransferred coding genes, with genomic/CDS/amino-acid comparisons and ambiguity-aware markers.
+- Saved, explicitly unverified same-coordinate inspections support user-selected target chromosomes without rerunning LiftOn.
+- The alpha annotation-transfer contract changed in place; workflow version stays 1. Create new runs for sequence evidence.
+
 ### Upgrade notes
 
 - Recreate older catalogs and runs; no migration is provided. Back up catalogs first, then rescan verified caches.

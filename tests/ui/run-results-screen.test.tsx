@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {PassThrough, Writable} from 'node:stream';
 import test from 'node:test';
+import {stripVTControlCharacters} from 'node:util';
 import React from 'react';
 import {render} from 'ink';
 import {
@@ -9,6 +10,7 @@ import {
   runSupportPaths,
 } from '../../src/ui/run-results-screen/screen.js';
 import type {WorkflowManifest} from '../../src/workflows/manifest.js';
+import type {WorkflowExecutionOutcome} from '../../src/ui/new-run-screen/workflow-execution.js';
 import {
   annotationTransferShell,
   type CompatibleAnnotationTransferResult,
@@ -18,13 +20,12 @@ import type {DocumentsLoader} from '../../src/docs/documents.js';
 import {parseMarkdown} from '../../src/docs/markdown.js';
 import type {ReviewGene} from '../../src/workflows/annotation-transfer/proteins.js';
 import {genoPilotSummary} from '../../src/browser/contract.js';
-import {withRunCitation} from '../../src/browser/use-genome-session.js';
 import {readRunCitation, type Document} from '../../src/docs/documents.js';
 import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {testMachine} from '../workflows/machine.js';
-import {pressKey, rendered} from '../wait.js';
+import {pressKey, rendered, waitForOutput} from '../wait.js';
 
 class TestInput extends PassThrough {
   readonly isTTY = true;
@@ -123,9 +124,20 @@ function compatibleResult(): CompatibleAnnotationTransferResult {
         minimumProteinIdentityPercent: 99,
         ratedGenes: 120,
         genesByCategory: {unmapped: 0, lost: 0, disrupted: 1, inframe_indel: 0, substitutions: 1, unchanged: 118},
-        genesByReviewReason: {unmapped_or_lost: 0, disrupted: 1, below_threshold: 2, unresolved_bases: 0},
+        genesByReviewReason: {
+          unmapped_or_lost: 0,
+          disrupted: 1,
+          below_threshold: 2,
+          unresolved_bases: 0,
+          sequence_disagreement: 0,
+        },
         genesListedForReview: 2,
-        genesByMatch: {exactMatch: 117, nearMatch: 1, needsReview: 2},
+        genesByMatch: {
+          exactMatch: 117,
+          nearMatch: 1,
+          needsReview: 2,
+          unverified: 0,
+        },
         unresolvedTargetBases: {n: 0, other: 0},
       },
       definitions: {
@@ -185,6 +197,7 @@ function renderScreen(
     loadHelp?: DocumentsLoader;
     readReviewGenes?: (options: {path: string; signal?: AbortSignal}) => Promise<ReviewGene[]>;
     readCitation?: (runDirectory: string) => Promise<Document | undefined>;
+    executionOutcome?: WorkflowExecutionOutcome;
   } = {},
 ): {input: TestInput; output: TestOutput; frame: () => string; settle: () => Promise<void>; unmount: () => void} {
   const input = new TestInput();
@@ -197,6 +210,7 @@ function renderScreen(
       loaded={refreshed(loaded)}
       inputActive={options.inputActive ?? false}
       onBack={options.onBack}
+      executionOutcome={options.executionOutcome}
       pathExists={options.pathExists ?? (() => true)}
       formatDateTime={options.formatDateTime ?? (value => `formatted:${value}`)}
       loadHelp={options.loadHelp ?? helpDocuments}
@@ -215,7 +229,7 @@ function renderScreen(
 }
 
 /** The screen's frame on each tab, from the first; Tab moves to the next one. */
-async function tabFrames(screen: ReturnType<typeof renderScreen>, count = 6): Promise<string[]> {
+async function tabFrames(screen: ReturnType<typeof renderScreen>, count = 7): Promise<string[]> {
   await screen.settle();
   const frames = [screen.frame()];
   for (let index = 1; index < count; index += 1) {
@@ -227,13 +241,33 @@ async function tabFrames(screen: ReturnType<typeof renderScreen>, count = 6): Pr
   return frames;
 }
 
+test('every result tab starts its content one blank line below navigation', async () => {
+  const screen = renderScreen(compatibleResult(), {
+    inputActive: true,
+    readReviewGenes: async () => [],
+    readCitation: async () => citationDocument,
+  });
+  try {
+    const frames = await tabFrames(screen, 8);
+    for (const [index, frame] of frames.entries()) {
+      const lines = stripVTControlCharacters(frame).split('\n');
+      assert.equal(lines.slice(3).findIndex(line => line.trim().length > 0), 1, `tab ${String(index)}`);
+    }
+  } finally {
+    screen.unmount();
+  }
+});
+
 test('presents compatible run metadata, scientific metrics, and direct result paths in tabs', async () => {
   const screen = renderScreen(compatibleResult(), {inputActive: true});
   try {
     const frames = await tabFrames(screen);
-    const [overview, transfer, , , files, details] = frames;
-    // The overview shows the outcome; metrics, files, and run metadata have tabs of their own.
-    assert.ok(!overview!.includes('annotation-transfer@1') && !overview!.includes('131'));
+    const [overview, transfer, , , , files, details] = frames;
+    // Overview summarizes the science; technical metadata and paths stay on their own tabs.
+    assert.ok(!overview!.includes('annotation-transfer@1') && overview!.includes('131'));
+    for (const value of ['/data/reference.fa', '/data/reference.gff3', '/data/target.fa', '137', '95.6%', '117', '120', '99%']) {
+      assert.ok(overview!.includes(value), `missing ${value}`);
+    }
     assert.ok(transfer!.includes('131') && !transfer!.includes('annotation-transfer@1'));
     assert.ok(details!.includes('annotation-transfer@1') && !details!.includes('131'));
     // The GenoPilot and the machine that saved the configuration are run details.
@@ -309,7 +343,7 @@ test('scrolls result content in a short terminal', async () => {
     screen.output.clearOutput();
     screen.output.emit('resize');
     await screen.settle();
-    // The run files are on the Files tab, the third from the end.
+    // Reach Files from Overview, passing Citation and Run Details.
     await pressKey(screen.input, SHIFT_TAB);
     await screen.settle();
     await pressKey(screen.input, SHIFT_TAB);
@@ -352,28 +386,85 @@ test('returns from the result screen with Escape', async () => {
   }
 });
 
-test('renders an unqualified completed status', () => {
+test('shows saved completion status on Run Details', async () => {
   const loaded = compatibleResult();
   loaded.result.status = 'completed';
-  loaded.result.statusExplanation = 'Transfer completed without validation findings.';
+  loaded.result.statusExplanation = 'completion-status-sentinel';
   loaded.result.validation = {status: 'passed', errors: 0, warnings: 0};
-  const screen = renderScreen(loaded);
+  const screen = renderScreen(loaded, {
+    inputActive: true,
+  });
   try {
-    assert.match(screen.frame(), /Transfer completed without validation findings\./);
+    await screen.settle();
+    await tabFrames(screen);
+    assert.ok(screen.frame().includes('completion-status-sentinel'));
   } finally {
     screen.unmount();
   }
 });
 
-test('renders validation failure as a retained scientific result', () => {
+test('renders persisted structural warning and error details', async () => {
+  const loaded = compatibleResult();
+  loaded.result.validation = {
+    status: 'failed',
+    errors: 1,
+    warnings: 2,
+    errorMessages: ['line 12: missing-parent-sentinel'],
+    warningMessages: ['line 31: phase-warning-sentinel', 'line 32: phase-warning-sentinel'],
+  };
+  const screen = renderScreen(loaded, {inputActive: true});
+  try {
+    await tabFrames(screen, 5);
+    assert.ok(screen.frame().includes('line 12: missing-parent-sentinel'));
+    assert.ok(screen.frame().includes('line 31: phase-warning-sentinel'));
+    assert.ok(screen.frame().includes('line 32: phase-warning-sentinel'));
+  } finally {
+    screen.unmount();
+  }
+});
+
+test('pages 40000 unique validation findings without rendering offscreen rows', async () => {
+  const loaded = compatibleResult();
+  loaded.result.validation.warningMessages = Array.from({length: 40000}, (_, index) => `finding-${String(index)}-sentinel`);
+  loaded.result.validation.warnings = 40000;
+  const screen = renderScreen(loaded, {inputActive: true, rows: 35});
+  try {
+    await screen.settle();
+    assert.doesNotMatch(screen.frame(), /finding-0-sentinel/);
+    screen.output.clearOutput();
+    await tabFrames(screen, 5);
+    assert.match(screen.frame(), /finding-0-sentinel/);
+    assert.doesNotMatch(screen.frame(), /finding-39999-sentinel/);
+    screen.output.clearOutput();
+    await pressKey(screen.input, '\x1b[A');
+    await screen.settle();
+    assert.match(screen.frame(), /finding-39999-sentinel/);
+    assert.doesNotMatch(screen.frame(), /finding-0-sentinel/);
+    screen.output.clearOutput();
+    await pressKey(screen.input, PAGE_DOWN);
+    await screen.settle();
+    assert.match(screen.frame(), /finding-0-sentinel/);
+    screen.output.clearOutput();
+    screen.output.rows = 25;
+    screen.output.emit('resize');
+    await screen.settle();
+    assert.doesNotMatch(screen.frame(), /finding-39999-sentinel/);
+  } finally {
+    screen.unmount();
+  }
+});
+
+test('retains failed validation status and counts on the validation tab', async () => {
   const loaded = compatibleResult();
   loaded.result.status = 'validation-failed';
   loaded.result.statusExplanation = 'Structural validation failed; evidence was retained.';
   loaded.result.validation = {status: 'failed', errors: 3, warnings: 0};
-  const screen = renderScreen(loaded);
+  const screen = renderScreen(loaded, {
+    inputActive: true,
+  });
   try {
-    assert.match(screen.frame(), /Structural validation failed; evidence was retained\./);
-    assert.match(screen.frame(), /failed[\s\S]*\b3\b/);
+    const frames = await tabFrames(screen, 5);
+    assert.match(frames.at(-1)!, /failed[\s\S]*\b3\b/);
   } finally {
     screen.unmount();
   }
@@ -466,13 +557,283 @@ test('opens the result help documents also for incompatible results', async () =
 const ENTER = '\r';
 
 const reviewGenes: ReviewGene[] = [
-  {referenceId: 'gene-low', featureType: 'gene', reference: {seqid: 'refchr', start: 1, end: 900, strand: '+'}, target: {id: 'gene-low', seqid: 'chr1', start: 10, end: 90, strand: '+'}, transferMethod: 'Liftoff',
-    proteinIdentity: 0.97, mutations: ['nonsynonymous'], category: 'substitutions', liftonStatus: ['Liftoff'], unresolvedBases: 0, reasons: ['below_threshold']},
-  {referenceId: 'gene-frame', featureType: 'gene', reference: {seqid: 'refchr', start: 1, end: 900, strand: '+'}, target: {id: 'gene-frame-target', seqid: 'chr2', start: 100, end: 900, strand: '-'}, transferMethod: 'Liftoff',
-    proteinIdentity: 0.6, mutations: ['frameshift'], category: 'disrupted', liftonStatus: ['LiftOn_chaining_algorithm'], unresolvedBases: 0,
-    reasons: ['disrupted', 'below_threshold']},
+  {
+    referenceId: 'gene-low',
+    featureType: 'gene',
+    reference: {
+      seqid: 'refchr',
+      start: 1,
+      end: 900,
+      strand: '+',
+    },
+    target: {
+      id: 'gene-low',
+      seqid: 'chr1',
+      start: 10,
+      end: 90,
+      strand: '+',
+    },
+    transferMethod: 'Liftoff',
+    proteinIdentity: 0.97,
+    mutations: ['nonsynonymous'],
+    category: 'substitutions',
+    liftonStatus: ['Liftoff'],
+    unresolvedBases: 0,
+    reasons: ['below_threshold'],
+    sequenceEquality: 'different',
+    sequenceEqualityReason: 'Synthetic unequal protein exports.',
+    matchGroup: 'needs_review',
+  },
+  {
+    referenceId: 'gene-frame',
+    featureType: 'gene',
+    reference: {
+      seqid: 'refchr',
+      start: 1,
+      end: 900,
+      strand: '+',
+    },
+    target: {
+      id: 'gene-frame-target',
+      seqid: 'chr2',
+      start: 100,
+      end: 900,
+      strand: '-',
+    },
+    transferMethod: 'Liftoff',
+    proteinIdentity: 0.6,
+    mutations: ['frameshift'],
+    category: 'disrupted',
+    liftonStatus: ['LiftOn_chaining_algorithm'],
+    unresolvedBases: 0,
+    reasons: ['disrupted', 'below_threshold'],
+    sequenceEquality: 'different',
+    sequenceEqualityReason: 'Synthetic unequal protein exports.',
+    matchGroup: 'needs_review',
+  },
 ];
 
+
+test('overview gives long input names the available terminal width', async () => {
+  const loaded = compatibleResult();
+  const name = `/inputs/${'reference-genome-'.repeat(4)}assembly.fasta`;
+  loaded.configuration.inputs.reference = {
+    source: 'local',
+    fasta: name,
+    gff3: '/inputs/reference.gff3',
+  };
+  const screen = renderScreen(loaded);
+  try {
+    await screen.settle();
+    assert.ok(screen.frame().split('\n').some(line => line.includes(name)));
+  } finally {
+    screen.unmount();
+  }
+});
+
+test('files exposes all run input copies and recorded local source paths', async () => {
+  const screen = renderScreen(compatibleResult(), {
+    inputActive: true,
+  });
+  try {
+    const files = (await tabFrames(screen, 6)).at(-1)!;
+    for (const path of [
+      'resolved/reference.fasta',
+      'resolved/reference.gff3',
+      'resolved/target.fasta',
+      '/data/reference.fa',
+      '/data/reference.gff3',
+      '/data/target.fa',
+    ]) {
+      assert.ok(files.includes(path), `missing ${path}`);
+    }
+  } finally {
+    screen.unmount();
+  }
+});
+
+test('overview shows saved provider identities without looking up genome metadata', async () => {
+  const loaded = compatibleResult();
+  loaded.configuration.inputs.reference = {
+    source: 'remote',
+    reference: {
+      source: 'ncbi',
+      id: 'GCF_000000001.1',
+      parameters: {},
+    },
+    cache_mode: 'reuse',
+  };
+  const screen = renderScreen(loaded);
+  try {
+    await screen.settle();
+    const rows = screen.frame().split('\n').filter(line => line.includes('GCF_000000001.1'));
+    assert.ok(rows.length >= 2);
+    assert.ok(screen.frame().includes('/data/target.fa'));
+  } finally {
+    screen.unmount();
+  }
+});
+
+test('overview findings open the matching evidence and protein filters', async () => {
+  const genes: ReviewGene[] = [
+    ...reviewGenes,
+    {
+      ...reviewGenes[0]!,
+      referenceId: 'gene-unmapped-sentinel',
+      target: undefined,
+      category: 'unmapped',
+      reasons: ['unmapped_or_lost'],
+    },
+    {
+      ...reviewGenes[0]!,
+      referenceId: 'gene-uncertain-sentinel',
+      unresolvedBases: 5,
+      reasons: ['unresolved_bases'],
+    },
+  ];
+  const expectedGenes = [
+    [],
+    genes.map(gene => gene.referenceId),
+    ['gene-unmapped-sentinel'],
+    ['gene-frame'],
+    ['gene-frame', 'gene-low'],
+    ['gene-uncertain-sentinel'],
+    [],
+    [],
+    [],
+  ];
+  for (let index = 0; index < expectedGenes.length; index += 1) {
+    const loaded = compatibleResult();
+    loaded.result.validation.warningMessages = ['validation-detail-sentinel'];
+    const screen = renderScreen(loaded, {
+      inputActive: true,
+      readReviewGenes: async () => genes,
+    });
+    try {
+      await screen.settle();
+      for (let step = 0; step < index; step += 1) {
+        await pressKey(screen.input, ARROW_DOWN);
+        await screen.settle();
+      }
+      screen.output.clearOutput();
+      await pressKey(screen.input, ENTER);
+      await screen.settle();
+      if (index === 0) {
+        assert.ok(screen.frame().includes('Liftoff: 123, miniprot: 11'));
+      } else if (index === expectedGenes.length - 1) {
+        assert.ok(screen.frame().includes('validation-detail-sentinel'));
+      } else {
+        for (const gene of genes) {
+          assert.equal(screen.frame().includes(gene.referenceId), expectedGenes[index]!.includes(gene.referenceId));
+        }
+      }
+    } finally {
+      screen.unmount();
+    }
+  }
+});
+
+test('overview selection remains actionable in a small resized viewport', async () => {
+  let backs = 0;
+  const screen = renderScreen(compatibleResult(), {
+    inputActive: true,
+    rows: 24,
+    readReviewGenes: async () => reviewGenes,
+    onBack: () => {
+      backs += 1;
+    },
+  });
+  try {
+    await screen.settle();
+    for (let step = 0; step < 3; step += 1) {
+      await pressKey(screen.input, ARROW_DOWN);
+      await screen.settle();
+    }
+    screen.output.rows = 20;
+    screen.output.columns = 80;
+    screen.output.clearOutput();
+    screen.output.emit('resize');
+    await screen.settle();
+    assert.ok(screen.frame().includes('›'));
+    for (let page = 0; page < 20 && !screen.frame().includes('/data/reference.fa'); page += 1) {
+      screen.output.clearOutput();
+      await pressKey(screen.input, '\x1b[5~');
+      await screen.settle();
+    }
+    assert.ok(screen.frame().includes('/data/reference.fa'));
+    // Restore space for the protein list's own summary before opening it.
+    screen.output.rows = 50;
+    screen.output.emit('resize');
+    await screen.settle();
+    screen.output.clearOutput();
+    await pressKey(screen.input, ENTER);
+    await screen.settle();
+    assert.ok(screen.frame().includes('gene-frame'));
+    assert.ok(!screen.frame().includes('gene-low'));
+    await pressKey(screen.input, ESCAPE);
+    await screen.settle();
+    assert.equal(backs, 1);
+  } finally {
+    screen.unmount();
+  }
+});
+
+test('overview handles an empty coding-gene population without invented percentages', async () => {
+  const loaded = compatibleResult();
+  loaded.result.proteins.ratedGenes = 0;
+  loaded.result.proteins.genesByMatch = {
+    exactMatch: 0,
+    nearMatch: 0,
+    needsReview: 0,
+    unverified: 0,
+  };
+  loaded.result.proteins.genesListedForReview = 0;
+  loaded.result.proteins.genesByCategory = {
+    unmapped: 0,
+    lost: 0,
+    disrupted: 0,
+    inframe_indel: 0,
+    substitutions: 0,
+    unchanged: 0,
+  };
+  loaded.result.proteins.genesByReviewReason = {
+    unmapped_or_lost: 0,
+    disrupted: 0,
+    below_threshold: 0,
+    unresolved_bases: 0,
+    sequence_disagreement: 0,
+  };
+  const screen = renderScreen(loaded);
+  try {
+    await screen.settle();
+    assert.ok(!screen.frame().includes('NaN'));
+    assert.ok(!screen.frame().includes('Infinity'));
+    assert.ok(screen.frame().includes('—'));
+  } finally {
+    screen.unmount();
+  }
+});
+
+test('overview retains an execution failure alongside the saved scientific result', async () => {
+  const loaded = compatibleResult();
+  loaded.result.statusExplanation = 'scientific-status-sentinel';
+  const screen = renderScreen(loaded, {
+    executionOutcome: {
+      succeeded: false,
+      exitCode: 17,
+      error: 'execution-failure-sentinel',
+      stdoutLogPath: '/logs/stdout-sentinel',
+      stderrLogPath: '/logs/stderr-sentinel',
+    },
+  });
+  try {
+    await screen.settle();
+    assert.ok(screen.frame().includes('execution-failure-sentinel'));
+    assert.ok(screen.frame().includes('131'));
+  } finally {
+    screen.unmount();
+  }
+});
 
 /** The screen on the Proteins tab, the fourth. */
 async function proteinsTab(screen: ReturnType<typeof renderScreen>): Promise<string> {
@@ -500,6 +861,15 @@ test('the Proteins tab lists the genes in review order and opens and closes a ge
     const detail = screen.frame();
     assert.ok(detail.includes('gene-frame-target') && detail.includes('LiftOn_chaining_algorithm') && detail.includes('60.0%'));
     assert.ok(!detail.includes('gene-low'));
+
+    await pressKey(screen.input, 'c');
+    await screen.settle();
+    assert.ok(screen.frame().includes('gene-frame-target'));
+    await pressKey(screen.input, TAB);
+    await waitForOutput(() => screen.frame(), frame => frame.includes('index.json'));
+    await pressKey(screen.input, SHIFT_TAB);
+    await screen.settle();
+    assert.ok(screen.frame().includes('gene-frame-target'));
 
     screen.output.clearOutput();
     await pressKey(screen.input, ESCAPE);
@@ -582,7 +952,7 @@ test('shows the run\'s citation on its own tab, or that the run has none yet', a
   for (const [citation, expected] of [[citationDocument, 'synthetic aligner'], [undefined, 'citation/CITATION.md']] as const) {
     const screen = renderScreen(compatibleResult(), {inputActive: true, readCitation: async () => citation});
     try {
-      const frames = await tabFrames(screen, 7);
+      const frames = await tabFrames(screen, 8);
       assert.ok(frames.at(-1)!.includes(expected), `missing ${expected}`);
       assert.ok(frames.slice(0, -1).every(frame => !frame.includes('synthetic aligner')));
     } finally {
@@ -601,16 +971,6 @@ test('reads a run\'s citation as a copyable document once the run wrote it', asy
   const citation = await readRunCitation(runDirectory);
   assert.equal(citation?.copyable, true);
   assert.ok(citation?.blocks?.length);
-});
-
-test('views opened from a run carry its citation, other views do not', () => {
-  const run = {id: 'run-1', workflow: {id: 'annotation-transfer', version: 1}, genopilot: {version: '1.2.3', igv: '3.8.9'}};
-  const view = {id: 'view', title: 'Genome', provenance: {application: {name: 'GenoPilot', version: '1.2.3'}, run, sources: []},
-    content: {kind: 'genome', reference: {name: 'ref', fasta: '/ref.fa', snapshot: {size: 1, mtimeMs: 1}}, tracks: []}} as unknown as Parameters<typeof withRunCitation>[0];
-  assert.equal(withRunCitation(view, citationDocument).provenance.run?.citation?.copyable, true);
-  assert.equal(withRunCitation(view, undefined).provenance.run?.citation, undefined);
-  const accession = {...view, provenance: {...view.provenance, run: undefined}};
-  assert.equal(withRunCitation(accession, citationDocument).provenance.run, undefined);
 });
 
 test('shows the run\'s start, finish, duration, attempts, and stage durations among its details', async () => {

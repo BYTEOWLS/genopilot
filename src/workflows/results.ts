@@ -47,7 +47,7 @@ export type WorkflowResultCompatibilityError = {
 /** What the workflow-independent result shell and run discovery need from every workflow's result. */
 export type ResultShell = {
   /** The run's state for the run list: a scientific status, or `incomplete` while no result exists. */
-  runStatus: 'completed' | 'completed-with-warnings' | 'validation-failed' | 'incomplete';
+  runStatus: 'completed' | 'completed-with-warnings' | 'validation-failed' | 'transfer-degraded' | 'assessment-incomplete' | 'incomplete';
   status: {variant: 'success' | 'warning' | 'error'; explanation: string};
   generatedAt?: string;
   effectiveCpus: number;

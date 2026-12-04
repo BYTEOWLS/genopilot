@@ -85,9 +85,12 @@ export function prepareSnakemakeRun({
   snakefilePath,
   cores,
   targets = [],
+  forceRules = [],
   logDirectory = 'logs',
   recordDryRunEvents = false,
   rerunIncomplete = false,
+  separateEvents = false,
+  keepIncomplete = false,
   paths = resolveToolingPaths(),
   startedAt = new Date(),
 }: {
@@ -98,12 +101,18 @@ export function prepareSnakemakeRun({
   cores: number;
   /** Run-relative files to build instead of the workflow's default target. */
   targets?: readonly string[];
+  /** Explicitly recompute these rules; callers must gate restricted support runs. */
+  forceRules?: readonly string[];
   /** The run-relative directory of this attempt's Snakemake logs. */
   logDirectory?: string;
   /** Whether a dry run writes what it would schedule as events next to its logs. */
   recordDryRunEvents?: boolean;
   /** Whether outputs of jobs an interrupted attempt left incomplete are recomputed instead of refused. */
   rerunIncomplete?: boolean;
+  /** Keep support-task events separate from the parent run's scientific progress. */
+  separateEvents?: boolean;
+  /** Preserve partial support artifacts when a job fails or is cancelled. */
+  keepIncomplete?: boolean;
   paths?: ToolingPaths;
   startedAt?: Date;
 }): SnakemakeRun {
@@ -111,7 +120,7 @@ export function prepareSnakemakeRun({
   const logPrefix = join(directory, logDirectory, `snakemake-${mode}.${formatCompactUtcTimestamp(startedAt)}`);
   // Only a real execution records progress events: a dry run schedules nothing, and its
   // preview must not be mixed into the run's record of what actually happened.
-  const eventsPath = mode === 'execute' ? join(directory, RUN_EVENTS_FILENAME) : undefined;
+  const eventsPath = mode === 'execute' ? (separateEvents ? `${logPrefix}.events.jsonl` : join(directory, RUN_EVENTS_FILENAME)) : undefined;
   const dryRunEventsPath = mode === 'dry-run' && recordDryRunEvents ? `${logPrefix}.events.jsonl` : undefined;
   const loggerPath = eventsPath ?? dryRunEventsPath;
   const arguments_ = [
@@ -134,7 +143,9 @@ export function prepareSnakemakeRun({
     // One failing job, such as one isolate's, must not stop independent jobs; the run still
     // fails, and every failed job stays visible in the events and logs.
     '--keep-going',
+    ...(forceRules.length > 0 ? ['--forcerun', ...forceRules] : []),
     ...(rerunIncomplete ? ['--rerun-incomplete'] : []),
+    ...(keepIncomplete ? ['--keep-incomplete'] : []),
     ...(mode === 'dry-run' ? ['--dry-run'] : []),
     ...(loggerPath
       ? ['--logger', runEventsLoggerName, `--logger-${runEventsLoggerName}-path`, loggerPath]

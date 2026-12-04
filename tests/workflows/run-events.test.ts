@@ -70,6 +70,39 @@ test('derives a run-info total from per-rule counts when it is absent', () => {
   });
 });
 
+test('retains optional manifest descriptions across stage state transitions', () => {
+  const declared = [{
+    id: 'phase-marker',
+    label: 'title-marker',
+    description: 'details-marker',
+    rules: ['rule_marker'],
+  }];
+  const jobStages = new Map<number, string>();
+  let progress = initialRunProgress(declared);
+  for (const event of [
+    {
+      type: 'run-info' as const,
+      jobs: {
+        rule_marker: 1,
+      },
+      total: 1,
+    },
+    {
+      type: 'job-started' as const,
+      jobId: 1,
+      rule: 'rule_marker',
+    },
+    {
+      type: 'job-finished' as const,
+      jobId: 1,
+    },
+  ]) {
+    progress = applyRunEvent(progress, event, jobStages, declared);
+    assert.equal(progress.stages[0]?.description, declared[0]!.description);
+  }
+  assert.equal(initialRunProgress(stages).stages[0]?.description, undefined);
+});
+
 test('starts every stage pending, up to date, or unimplemented', () => {
   const initial = initialRunProgress(stages);
   assert.deepEqual(

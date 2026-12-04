@@ -5,7 +5,6 @@ import type {AnnotationTransferResult} from '../../workflows/annotation-transfer
 import {
   categoryLabels,
   filteredGenes,
-  geneFacts,
   geneLocus,
   identityText,
   proteinCategories,
@@ -15,15 +14,17 @@ import {
   type ProteinFilter,
   type ReviewGene,
 } from '../../workflows/annotation-transfer/proteins.js';
-import {ParameterList, parameterLabelWidth} from '../components/parameter-list.js';
 import {Table} from '../components/table.js';
 import type {Shortcut} from '../components/page.js';
-import {Section} from '../components/section.js';
 import {isListKey, SelectableTable} from '../components/selectable-list.js';
 import {sanitizeTerminalText} from '../sanitize.js';
 import {mutedColor} from '../theme.js';
 
-const filterLabels: Record<ProteinFilter, string> = {all: 'all listed genes', ...reasonLabels};
+const filterLabels: Record<ProteinFilter, string> = {
+  all: 'all coding genes',
+  unverified: 'unverified proteins',
+  ...reasonLabels,
+};
 
 /** The genes listed for review as the Proteins tab loads them, on demand. */
 export type ProteinsState =
@@ -36,27 +37,31 @@ type Key = {upArrow: boolean; downArrow: boolean; pageUp: boolean; pageDown: boo
 const columns = ['Reference gene', 'Target position', 'Category', 'Identity', 'Reasons'];
 
 /**
- * Lines of the Proteins tab above its gene table: the summary table (header, rule, three rows), a
+ * Lines of the Proteins tab above its gene table: the summary table (header, rule, four rows), a
  * margin, the counts, and the filter line and the table, each with its margin.
  */
-const headerLines = 10;
+const headerLines = 11;
 
-/** The rated genes in three disjoint groups that add up to all of them: group, genes, share, meaning. */
+/** The rated genes in four disjoint groups: group, genes, share, meaning. */
 function summaryTableRows(proteins: NonNullable<AnnotationTransferResult['proteins']>): string[][] {
   const share = (count: number): string => proteins.ratedGenes === 0 ? '—' : `${(count / proteins.ratedGenes * 100).toFixed(1)}%`;
-  const {exactMatch, nearMatch, needsReview} = proteins.genesByMatch;
+  const {exactMatch, nearMatch, needsReview, unverified} = proteins.genesByMatch;
   return [
-    ['Exact match', exactMatch.toLocaleString('en-US'), share(exactMatch), 'protein identical to the reference'],
-    [`Near match (≥ ${String(proteins.minimumProteinIdentityPercent)}%)`, nearMatch.toLocaleString('en-US'), share(nearMatch), 'changed protein, not listed for review'],
+    ['Exact match', exactMatch.toLocaleString('en-US'), share(exactMatch), 'all primary coding proteins literally identical, including stops'],
+    [`Near match (≥ ${String(proteins.minimumProteinIdentityPercent)}%)`, nearMatch.toLocaleString('en-US'), share(nearMatch), 'different exported protein, not listed for review'],
     ['Needs review', needsReview.toLocaleString('en-US'), share(needsReview), 'listed below with their reasons'],
+    ['Unverified', unverified.toLocaleString('en-US'), share(unverified), 'incomplete or unsupported sequence evidence; independent review reasons take precedence'],
   ];
 }
 
-/**
- * The Proteins tab of an annotation-transfer result: the summary step's rating and the genes it
- * listed for review, with their detail. The result screen routes keys here first while the tab
- * is shown, and shows `element` as the tab's content.
- */
+/** The same persisted protein outcomes on Overview and the gene list. */
+export function ProteinSummary({proteins}: {
+  proteins: AnnotationTransferResult['proteins'];
+}): React.JSX.Element {
+  return <Table header={['Summary', 'Genes', 'Share', 'Meaning']} rows={summaryTableRows(proteins)} align={['left', 'right', 'right']} />;
+}
+
+/** The Proteins list owns filtering/selection; its parent opens the selected gene's detail page. */
 export function useProteinReview({result, active, readGenes = readReviewGenes}: {
   result?: AnnotationTransferResult;
   /** Whether the Proteins tab is shown. */
@@ -67,17 +72,25 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
   const [filter, setFilter] = useState<ProteinFilter>('all');
   const [index, setIndex] = useState(0);
   const [detail, setDetail] = useState(false);
-  const table = result?.reports.feature_transfer?.available ? result.reports.feature_transfer.absolutePath : undefined;
+  const table = result?.status !== 'assessment-incomplete' && result?.reports.feature_transfer?.available ? result.reports.feature_transfer.absolutePath : undefined;
 
   // The table is read once, when the result is shown, so the genome view's Proteins choice has the list too.
   useEffect(() => {
-    if (!table || genes?.state === 'ready' || genes?.state === 'failed') {
+    if (!table) {
+      setGenes(undefined);
       return;
     }
     const controller = new AbortController();
     setGenes({state: 'loading'});
     readGenes({path: table, signal: controller.signal}).then(
-      value => setGenes({state: 'ready', genes: value}),
+      value => {
+        if (!controller.signal.aborted) {
+          setGenes({
+            state: 'ready',
+            genes: value,
+          });
+        }
+      },
       error => {
         if (!controller.signal.aborted) {
           setGenes({state: 'failed', message: error instanceof Error ? error.message : String(error)});
@@ -88,7 +101,7 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
       controller.abort();
       setGenes(current => current?.state === 'loading' ? undefined : current);
     };
-  }, [table]);
+  }, [table, result?.generatedAt]);
 
   const listed = genes?.state === 'ready' ? filteredGenes(genes.genes, filter) : [];
   const selected = listed[Math.min(index, listed.length - 1)];
@@ -107,11 +120,7 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
       return false;
     }
     if (detail) {
-      if (key.escape) {
-        setDetail(false);
-        return true;
-      }
-      return key.upArrow || key.downArrow || key.return;
+      return true;
     }
     if (input === 'f' && genes?.state === 'ready') {
       setFilter(proteinFilters[(proteinFilters.indexOf(filter) + 1) % proteinFilters.length]!);
@@ -136,6 +145,9 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
       return <></>;
     }
     const proteins = result.proteins;
+    if (result.status === 'assessment-incomplete') {
+      return <Alert variant="error">Assessment refresh is incomplete. Retry it from Run Details before interpreting protein groups.</Alert>;
+    }
     if (!table) {
       return <Alert variant="warning">The per-feature transfer table is missing, so the genes to review cannot be listed.</Alert>;
     }
@@ -145,19 +157,11 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
     if (genes.state === 'failed') {
       return <Alert variant="warning">The genes to review cannot be read: {sanitizeTerminalText(genes.message)}</Alert>;
     }
-    if (detail && selected) {
-      const rows = geneFacts(selected);
-      return (
-        <Section title="Gene">
-          <ParameterList rows={rows.map(row => ({...row, value: sanitizeTerminalText(row.value)}))} inputActive={false} labelWidth={parameterLabelWidth(rows)} />
-        </Section>
-      );
-    }
     const categories = proteinCategories.map(category => `${categoryLabels[category]} ${String(proteins.genesByCategory[category])}`);
-    const counts = proteinFilters.map(item => `${filterLabels[item]} ${String(item === 'all' ? genes.genes.length : proteins.genesByReviewReason[item])}`);
+    const counts = proteinFilters.map(item => `${filterLabels[item]} ${String(item === 'all' ? genes.genes.length : item === 'unverified' ? proteins.genesByMatch.unverified : proteins.genesByReviewReason[item])}`);
     return (
       <Box flexDirection="column">
-        <Table header={['Summary', 'Genes', 'Share', 'Meaning']} rows={summaryTableRows(proteins)} align={['left', 'right', 'right']} />
+        <ProteinSummary proteins={proteins} />
         <Box marginTop={1} />
         <Text wrap="truncate">
           {String(proteins.ratedGenes)} coding genes rated · minimum protein identity {String(proteins.minimumProteinIdentityPercent)}%
@@ -203,15 +207,21 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
   return {
     handleInput,
     element,
+    detail: active && detail ? selected : undefined,
+    closeDetail: (): void => setDetail(false),
     /** The listed genes in review order, and the selected one, which the genome view follows. */
     listed,
     selected,
     select,
     filter,
+    openFilter: (next: ProteinFilter): void => {
+      setFilter(next);
+      setIndex(0);
+      setDetail(false);
+    },
     /** Whether the tab shows a list the arrow keys move through, rather than scrolled content. */
     listing,
     shortcuts,
-    back: active && detail ? 'Back to genes' : undefined,
     state: genes,
   };
 }

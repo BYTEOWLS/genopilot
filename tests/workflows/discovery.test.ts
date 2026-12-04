@@ -75,6 +75,7 @@ test('discovers manifests in deterministic directory order and ignores other dir
   await addManifest(tempDir, 'z-workflow', manifestSource('z-workflow', 'Z workflow'));
   await addManifest(tempDir, 'a-workflow', manifestSource('a-workflow', 'A workflow'));
   await mkdir(join(tempDir, 'shared'));
+  await addManifest(tempDir, 'support/nested-workflow', manifestSource('nested-workflow', 'Nested fixture'));
 
   const workflows = await discoverPackagedWorkflows(directoryUrl(tempDir));
 

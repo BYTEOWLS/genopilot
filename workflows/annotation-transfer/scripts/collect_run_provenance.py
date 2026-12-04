@@ -137,7 +137,7 @@ def relevant_configuration(config: dict, stage: str) -> dict:
         if stage == "transfer-annotation":
             value.update({"lifton": config["lifton"], "effective_cpus": config["resources"]["effective_cpus"]})
         return value
-    if stage == "validate-annotation":
+    if stage in {"validate-annotation", "sequence-evidence"}:
         return common
     return config
 
@@ -150,6 +150,7 @@ def producer_record(config: dict, stage: str, snakemake_python_version: str) -> 
         "validate-inputs": ["snakemake-python"],
         "transfer-annotation": ["lifton", "miniprot", "minimap2", "parasail-python"],
         "validate-annotation": ["snakemake-python"],
+        "sequence-evidence": ["gffread", "python"],
         "summarize-results": ["snakemake-python"],
         "record-provenance": ["python"],
     }
@@ -185,6 +186,9 @@ def build_artifacts(config: dict, snakemake_python_version: str) -> list[dict]:
         ("raw-gff3", "results/annotation/lifton.raw.gff3", "gff3", "transfer-annotation"),
         ("lifton-diagnostics", "results/annotation/lifton_output", "directory", "transfer-annotation"),
         ("annotation-validation", "results/validation.json", "json", "validate-annotation"),
+        ("sequence-evidence", "results/sequences", "directory", "sequence-evidence"),
+        ("sequence-evidence-log", "logs/sequence-evidence.log", "log", "sequence-evidence"),
+        ("sequence-evidence-benchmark", "logs/sequence-evidence.benchmark.tsv", "tsv", "sequence-evidence"),
         ("feature-transfer", "results/feature-transfer.tsv", "tsv", "summarize-results"),
         ("transfer-metrics", "results/metrics.json", "json", "summarize-results"),
         ("completion-summary", "results/summary.json", "json", "summarize-results"),
@@ -198,6 +202,10 @@ def build_artifacts(config: dict, snakemake_python_version: str) -> list[dict]:
         ("summarize-results-log", "logs/summarize-results.log", "log", "summarize-results"),
         ("record-provenance-log", "logs/record-provenance.log", "log", "record-provenance"),
     ]
+    for role in ("reference", "target"):
+        index_path = f"resolved/{role}.fasta.fai"
+        if Path(index_path).is_file():
+            generated.append((f"{role}-fasta-index", index_path, "tsv", "sequence-evidence"))
     for artifact_id, path_text, artifact_type, stage in generated:
         artifacts.append(
             artifact_record(artifact_id, Path(path_text), artifact_type, stage, "generated")
@@ -281,6 +289,8 @@ def build_commands(config: dict, snakemake_python_executable: str) -> list[dict]
                 "results/validation.json",
             ],
         },
+        {"rule": "prepare_sequence_evidence", "argv": ["python3", "sequence_evidence.py", "--output", "results/sequences"]},
+        *({"rule": "prepare_sequence_evidence", **command} for command in read_json(Path("results/sequences/commands.json"))["commands"]),
         {
             "rule": "summarize_annotation_transfer",
             "argv": [
@@ -306,6 +316,8 @@ def build_commands(config: dict, snakemake_python_executable: str) -> list[dict]
                 "results/metrics.json",
                 "--summary",
                 "results/summary.json",
+                "--sequences",
+                "results/sequences",
                 "--workflow-id",
                 config["workflow_id"],
                 "--workflow-version",
@@ -387,6 +399,7 @@ def main(argv: list[str] | None = None) -> int:
             "configured": configured_tool_versions(ENVS_DIRS),
             "observed": {
                 **observed_tool_versions(),
+                **read_json(Path("results/sequences/index.json"))["tool_versions"],
                 "snakemake": {"version": args.snakemake_version, "source": "workflow-runtime"},
                 "snakemake-python": {"version": args.snakemake_python_version, "source": "workflow-runtime"},
             },

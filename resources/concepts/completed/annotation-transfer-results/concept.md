@@ -18,6 +18,29 @@ Keep the implementation deliberately small and changeable:
 - Do not build a dynamic plugin system until another real workflow requires one.
 - Generalize or decouple only after a concrete second use demonstrates the boundary.
 
+## Overview and detail navigation
+
+Overview answers what ran, what transferred, what happened to predicted proteins, and where to investigate. Its four shared sections show:
+
+- reference genome/annotation and target in an Input/SourceDB/Name table, with execution failures, missing evidence, and structural-failure safety guidance;
+- mapped versus selected reference features, unmapped features, and additional copies across reference features;
+- the persisted exact/near/review protein groups, their coding-gene denominator and configured threshold, using the same summary as Proteins;
+- selectable routes to Transfer, all assessed coding genes, each review-reason filter, and Validation.
+
+Review reasons overlap; flags are not human-review progress. Protein ratings cover primary coding copies only and do not establish biological correctness. Additional copies do not increase mapping coverage. Current protein-assessment contracts and explicit refresh are defined below. Supported results remain readable without rerunning transfer; older assessments require explicit refresh from retained evidence.
+
+The mixed summary/detail layout follows Iterations: shared selection stepping and table rendering, arrows select investigations, and page keys scroll the whole summary. Selection reveals the active row on short terminals. Overview selection survives Help and tab changes. Opening a protein route resets that list's selection and applies its filter. Other tabs keep their existing navigation. Validation follows Proteins. Overview omits completion banners and the duplicate structural-status line. Run Details retains execution and saved scientific status; Validation owns structural status/counts, Files raw paths, and Model Evidence whole-target unresolved-base totals. Overview tables have a top margin; its investigation table raises the shared leading-column cap to keep finding labels readable.
+
+Input tables stretch to the content width so their final column uses the remaining space. Files lists the packaged workflow's three `resolved/` input copies and any original local source paths, with independent existence checks. Remote references use those same run copies; no provider-cache path is guessed. Missing original sources do not invalidate retained copies or require a rerun.
+
+The shared Page owns the single blank line between tab navigation and content. First sections, tables, alerts, and Markdown start flush inside that boundary in both result presenters; later sections keep their own spacing. Tests verify existing tab content and its position, not the absence of removed presentation elements.
+
+Verification and delivery checkboxes: [tasks](tasks.md).
+
+## Sequence comparison extension
+
+[Annotation sequence comparison](../annotation-sequence-comparison/concept.md) owns the expanded all-coding-gene list, sequence readers, and TUI comparisons. It supersedes the earlier slices' extraction/display exclusions and extends the alpha result contract in place; workflow version remains 1.
+
 ## Implemented state
 
 The annotation-transfer workflow now ends with:
@@ -51,7 +74,7 @@ The summarization rule is registered under manifest stage `summarize-results`, a
 
 ## Authoritative evidence
 
-Transfer counts and mapping status come from pinned LiftOn 1.0.13 outputs:
+Transfer counts and mapping status come from the pinned LiftOn outputs:
 
 ```text
 results/annotation/lifton_output/run_manifest.json
@@ -84,7 +107,11 @@ The human-readable LiftOn summary and console logs are not parsed.
 
 ## Persisted result contracts
 
-All contracts are version 1. The TypeScript reader is described in Slice 3.
+Summary and metrics schemas remain at 1; this alpha release changes their required fields in place. Readers reject older assessments without sequence-backed groups or execution health rather than reinterpreting their counts. Explicit refresh can rebuild assessment from compatible retained evidence; opening a run never migrates files. The [release assessment task](../../../releases/0.0.4/02_annotation_transfer_assessment.md) owns this follow-up. Workflow/input identity remains unchanged.
+
+Structured LiftOn execution health is independent of structural validation. Partial execution/failures produce error-level `transfer-degraded`; missing health never confirms success. Readers also project retained manifests to expose observed failures. Protein groups use literal supported primary-copy exports across every coding transcript; review reasons take precedence, then unverified evidence, exact equality, and near matches. Sequence disagreement adds a review reason without rewriting LiftOn ratings. Stops remain significant.
+
+Explicit refresh uses `workflows/annotation-transfer/assessment.smk`, which contains no upstream producer rules. Retained checksums/configuration are verified before derived files change; a pending guard makes incomplete refreshes untrustworthy. Completion verifies unchanged sources and records checksums. Previous derived reports/logs and immutable attempt requests are retained. The application uses its existing execution screen and dry-run gate; it never refreshes on open.
 
 ### `results/feature-transfer.tsv`
 
@@ -107,6 +134,9 @@ transfer_method
 minimum_dna_identity
 minimum_protein_identity
 mutations
+protein_equality
+protein_equality_reason
+protein_match_group
 ```
 
 Important semantics:
@@ -181,6 +211,7 @@ workflow
 run
 status
 status_explanation
+execution_health
 metrics
 generated_reports
 source_evidence
@@ -192,7 +223,10 @@ Supported statuses:
 completed
 completed-with-warnings
 validation-failed
+transfer-degraded
 ```
+
+`assessment-incomplete` is a reader state while an explicit refresh's pending guard exists, not a successful persisted assessment. Structural failure remains visible alongside degradation.
 
 `metrics.payload` contains the complete workflow-specific metrics object, while `metrics.path` links to `results/metrics.json` for direct inspection.
 
@@ -207,6 +241,8 @@ validation-failed
 `source_evidence` links to the raw GFF3 and LiftOn reports and records whether each path was available when the summary was written.
 
 ## Current validation behavior
+
+The result reader loads errors and warnings from the linked validation report, checking its schema, status, and counts against the summary. Every message and original line prefix is retained without grouping. Validation shows Log Level and Message, errors before warnings, with report order within each level. The single source is the transferred-GFF3 validator (`validate_annotation.py`, not LiftOn), so no Source column is needed. The shared selectable table renders only a viewport-sized window even for tens of thousands of findings. Rows are prepared once per loaded report. Missing, unreadable, unsupported, or inconsistent details are marked unavailable without hiding summary metrics; existing runs need no rerun. Workflow result help explains common warnings, possible causes, and the limits of structural validation.
 
 The GFF3 validator preserves a structured failed report instead of failing its own rule. The summarizer therefore always has evidence available and writes:
 
@@ -240,7 +276,7 @@ For the first implementation, support only:
 workflow ID: annotation-transfer
 workflow version: 1
 summary schema: 1
-metrics schema: 1
+metrics schema: matching summary version
 ```
 
 The following must agree before metrics are rendered:
@@ -324,9 +360,9 @@ src/workflows/annotation-transfer/results.ts
 Responsibilities:
 
 - parse JSON as `unknown`;
-- require summary schema version 1;
+- require supported summary schema version 1;
 - require workflow ID `annotation-transfer` and workflow version 1;
-- require metrics schema version 1;
+- require matching metrics schema version 1;
 - reject malformed required fields and unknown scientific statuses;
 - validate numeric counts and fractions;
 - validate the workflow-specific metrics payload;

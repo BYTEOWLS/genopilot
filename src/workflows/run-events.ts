@@ -187,6 +187,7 @@ export type StageState =
 export type StageProgress = {
   id: string;
   label: string;
+  description?: string;
   state: StageState;
   done: number;
   total: number;
@@ -204,13 +205,21 @@ export type RunProgress = {
 /** Groups rules the manifest does not classify, so no executed job goes unreported. */
 export const unclassifiedStageId = 'unclassified';
 
-type ProgressStages = {id: string; label: string; rules?: readonly string[]}[];
+type ProgressStages = {
+  id: string;
+  label: string;
+  description?: string;
+  rules?: readonly string[];
+}[];
 
 export function initialRunProgress(stages: ProgressStages): RunProgress {
   return {
     stages: stages.map(stage => ({
       id: stage.id,
       label: stage.label,
+      ...(stage.description ? {
+        description: stage.description,
+      } : {}),
       // A stage that declares no rules has no implementation behind it yet; saying "pending"
       // would promise work that this workflow version cannot do.
       state: stage.rules && stage.rules.length > 0 ? 'pending' : 'not-implemented',

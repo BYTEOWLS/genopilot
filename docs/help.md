@@ -47,7 +47,7 @@ Manage tooling has separate Tooling and Accession Providers tabs. Provider crede
 | `v` | Open the current document page in the browser |
 | Ctrl+C twice within two seconds | Exit GenoPilot |
 
-The run screen shows elapsed time. You cannot leave it with Esc or `h` until the workflow finishes or is stopped.
+The run screen shows elapsed time and stage progress. Short stage names identify the action; running and failed stages also show an explanation of the evidence, method, or output. Completed and pending stages remain compact. Counts refer to Snakemake jobs, not individual genes or sequences. You cannot leave it with Esc or `h` until the workflow finishes or is stopped.
 
 ## Browser documents
 

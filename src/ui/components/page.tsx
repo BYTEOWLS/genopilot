@@ -1,5 +1,5 @@
-import React, {createContext, useCallback, useContext, useEffect, useId, useState} from 'react';
-import {Box, Text} from 'ink';
+import React, {createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
+import {Box, Text, useBoxMetrics, type DOMElement} from 'ink';
 import {Alert} from '@inkjs/ui';
 import {useHomeSuspensionState} from '../home-navigation.js';
 import {sanitizeTerminalText} from '../sanitize.js';
@@ -24,6 +24,8 @@ export type PageProps = {
   shortcuts?: readonly Shortcut[];
   /** What Esc does here; false only while nothing may be left, such as a running workflow. */
   back?: string | false;
+  /** Measured page chrome (including EditPage actions) and surrounding application chrome. */
+  onChromeHeight?: (height: number, surroundingHeight: number) => void;
   children?: React.ReactNode;
 };
 
@@ -58,6 +60,48 @@ function homeShortcut(suspension: ReturnType<typeof useHomeSuspensionState>): st
   }
 }
 
+type ChromeReporter = NonNullable<PageProps['onChromeHeight']>;
+
+/** Ink notifies these hooks after layout, including shortcut and sibling reflows. */
+function PageChromeMetrics({pageRef, contentRef, report}: {
+  pageRef: React.RefObject<DOMElement | null>;
+  contentRef: React.RefObject<DOMElement | null>;
+  report: ChromeReporter;
+}): null {
+  const rootRef = useRef<DOMElement>(null);
+  useEffect(() => {
+    let root = pageRef.current;
+    while (root?.parentNode) {
+      root = root.parentNode;
+    }
+    rootRef.current = root;
+  });
+  const page = useBoxMetrics(pageRef);
+  const content = useBoxMetrics(contentRef);
+  const root = useBoxMetrics(rootRef);
+  useLayoutEffect(() => {
+    if (page.hasMeasured && content.hasMeasured && root.hasMeasured) {
+      report(Math.max(0, page.height - content.height), Math.max(0, root.height - page.height));
+    }
+  }, [page.height, page.hasMeasured, content.height, content.hasMeasured, root.height, root.hasMeasured, report]);
+  return null;
+}
+
+function FormChromeMetrics({actionsRef, page, surrounding, report}: {
+  actionsRef: React.RefObject<DOMElement | null>;
+  page: number;
+  surrounding: number;
+  report: ChromeReporter;
+}): null {
+  const actions = useBoxMetrics(actionsRef);
+  useLayoutEffect(() => {
+    if (actions.hasMeasured) {
+      report(page + actions.height, surrounding);
+    }
+  }, [actions.height, actions.hasMeasured, page, surrounding, report]);
+  return null;
+}
+
 /**
  * The frame every screen shares: a bold, underlined title with an optional muted detail and
  * description, the screen's content, and one shortcut line that always ends with Esc and Home.
@@ -69,10 +113,13 @@ export function Page({
   header,
   shortcuts = [],
   back = 'Back',
+  onChromeHeight,
   children,
 }: PageProps): React.JSX.Element {
   const suspension = useHomeSuspensionState();
   const browser = useBrowserView();
+  const pageRef = useRef<DOMElement>(null);
+  const contentRef = useRef<DOMElement>(null);
   const [registered, setRegistered] = useState<ReadonlyMap<string, readonly string[]>>(new Map());
   const register = useCallback<RegisterShortcuts>((id, values) => {
     setRegistered(current => {
@@ -96,7 +143,7 @@ export function Page({
   ].filter((shortcut): shortcut is string => shortcut !== undefined);
   return (
     <PageShortcutsContext.Provider value={register}>
-      <Box flexDirection="column">
+      <Box ref={pageRef} flexDirection="column">
         <Text wrap="truncate">
           <Text bold underline>{sanitizeTerminalText(title)}</Text>
           {detail ? <Text color={mutedColor}> · {sanitizeTerminalText(detail)}</Text> : null}
@@ -107,7 +154,7 @@ export function Page({
             <Text color={mutedColor} wrap="wrap">{description}</Text>
           </Box>
         ) : null}
-        <Box marginTop={1} flexDirection="column">
+        <Box ref={contentRef} marginTop={1} flexDirection="column">
           {children}
         </Box>
         {browser?.status ? <Alert variant="error">{sanitizeTerminalText(browser.status)}</Alert> : null}
@@ -115,6 +162,7 @@ export function Page({
           {/* Non-breaking spaces inside each shortcut, so the line only wraps between shortcuts. */}
           <Text color={mutedColor} wrap="wrap">{line.map(shortcut => shortcut.replaceAll(' ', '\u00a0')).join(' · ')}</Text>
         </Box>
+        {onChromeHeight ? <PageChromeMetrics pageRef={pageRef} contentRef={contentRef} report={onChromeHeight} /> : null}
       </Box>
     </PageShortcutsContext.Provider>
   );
@@ -155,6 +203,7 @@ export function EditPage({
   problemsTitle = 'Not saved:',
   after,
   children,
+  onChromeHeight,
   ...page
 }: PageProps & {
   saveLabel: string;
@@ -167,18 +216,32 @@ export function EditPage({
   /** Other notes below the button, such as a confirmation that the save succeeded. */
   after?: React.ReactNode;
 }): React.JSX.Element {
+  const actionsRef = useRef<DOMElement>(null);
+  const [chrome, setChrome] = useState({
+    page: 0,
+    surrounding: 0,
+  });
+  const measureChrome = useCallback((pageHeight: number, surrounding: number): void => {
+    setChrome(current => current.page === pageHeight && current.surrounding === surrounding ? current : {
+      page: pageHeight,
+      surrounding,
+    });
+  }, []);
   return (
-    <Page {...page}>
+    <Page {...page} onChromeHeight={onChromeHeight ? measureChrome : undefined}>
       {children}
-      <Box marginTop={1}>
-        <SaveButton
-          label={saveLabel}
-          selected={saveSelected}
-          {...(saving ? {busyLabel: savingLabel ?? 'Saving…'} : {})}
-        />
+      <Box ref={actionsRef} flexDirection="column">
+        <Box marginTop={1}>
+          <SaveButton
+            label={saveLabel}
+            selected={saveSelected}
+            {...(saving ? {busyLabel: savingLabel ?? 'Saving…'} : {})}
+          />
+        </Box>
+        <ValidationError title={problemsTitle} problems={[...problems]} />
+        {after}
+        {onChromeHeight ? <FormChromeMetrics actionsRef={actionsRef} page={chrome.page} surrounding={chrome.surrounding} report={onChromeHeight} /> : null}
       </Box>
-      <ValidationError title={problemsTitle} problems={[...problems]} />
-      {after}
     </Page>
   );
 }

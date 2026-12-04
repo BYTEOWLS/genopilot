@@ -585,12 +585,15 @@ function SitesTab({
 }
 
 /** Every item ID the view can render, with its label, grouped like the tabs. */
-function Sections({sections}: {sections: readonly RowSection[]}): React.JSX.Element {
+function Sections({sections, marginTop = 0}: {
+  sections: readonly RowSection[];
+  marginTop?: number;
+}): React.JSX.Element {
   const labelWidth = parameterLabelWidth(sections.flatMap(section => section.rows));
   return (
     <Box flexDirection="column">
-      {sections.map(section => (
-        <Section key={section.id} title={section.title}>
+      {sections.map((section, index) => (
+        <Section key={section.id} title={section.title} marginTop={index === 0 ? marginTop : 1}>
           <ParameterList rows={section.rows} inputActive={false} labelWidth={labelWidth} />
         </Section>
       ))}
@@ -677,7 +680,7 @@ export function ReferenceConsensusResults({
               </Alert>
             </Box>
           ) : null}
-          <Sections sections={overviewSections(result)} />
+          <Sections sections={overviewSections(result)} marginTop={1} />
           <Issues issues={result.backbone.issues} />
         </Box>
       );
@@ -714,7 +717,7 @@ export function ReferenceConsensusResults({
           />
           {cohort ? (
             <>
-              <Sections sections={cohortDetailSections(cohort, formatDateTime)} />
+              <Sections sections={cohortDetailSections(cohort, formatDateTime)} marginTop={1} />
               <Comparison result={result} cohort={cohort} />
               <Issues issues={cohort.issues} />
             </>
@@ -738,7 +741,7 @@ export function ReferenceConsensusResults({
       return (
         <Box flexDirection="column">
           {filesHeader}
-          <Sections sections={consensusFileSections(result)} />
+          <Sections sections={consensusFileSections(result)} marginTop={1} />
         </Box>
       );
     case 'run':

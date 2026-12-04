@@ -6,31 +6,46 @@ Resolved remote inputs remain imported. Their per-file provenance records the pi
 
 ## Overview
 
-The overview shows the execution outcome, the workflow's own status, the target's unresolved bases, and the check of the transferred annotation.
+Overview summarizes the run and provides routes into the evidence:
+
+- **Run outcome:** a table of reference genome, reference annotation, and target genome, with Input, SourceDB, and Name. The Name column uses the remaining terminal width and wraps long values. SourceDB is the saved provider or Local file; Name is the saved accession identifier or local path, not a newly looked-up organism name. Execution failures, missing evidence, and a warning against using structurally invalid annotations stay visible. Saved completion status is on Run Details; structural status and counts are on Validation.
+- **Transfer outcome:** mapped reference features out of the selected set, unmapped features, and additional target copies across reference features. Additional copies do not increase mapping coverage.
+- **Protein outcome:** sequence-verified exact matches, near matches, genes needing review, and unverified evidence, with shares of all assessed reference coding genes. Older assessments without sequence-backed groups require explicit refresh. Only primary copies are rated. Predicted protein similarity is not biological validation.
+- **Where to look next:** select transfer details, all assessed coding genes, a protein review reason, or structural findings. ↑/↓ selects an investigation; Enter opens its destination. PageUp/PageDown scrolls the whole overview so the summary stays accessible on short terminals. Selection brings the active finding into view. Protein destinations apply the selected filter; Enter on a gene opens details and sequence comparisons. Genome inspection is available from Proteins.
+
+Review reasons overlap and must not be added together. *Needs review* means automatically flagged, not unfinished human review. Zero findings remain selectable. Raw report paths are on Files; whole-target unresolved-base totals are secondary context on Model Evidence.
+
+### Input terminology
+
+A *pinned annotation* means the annotation tied to a specific provider reference, including its release/version where the provider defines one; it does not mean a reviewed or biologically validated annotation. *Imported* describes provenance: the files came from outside this workflow, whether copied locally, downloaded, or reused from a checksum-verified download cache. They were not computed by this run. These terms are kept in reproducibility records rather than repeated in the overview.
 
 ### Run status
 
-The scientific status saved by the workflow. A Snakemake process that exits successfully can still produce a failed validation, so this status, not the process exit, tells whether the result is usable.
+Run Details and Overview show structured LiftOn execution health separately from structural validation. A successful Snakemake process does not establish a successful transfer: LiftOn can retain partial output after internal failures. Existing runs also surface failures in their retained manifest, without rewriting results. Missing, unsupported, or contradictory evidence never confirms success. Neither execution success nor structural validity establishes biological correctness.
 
 | Status | Meaning |
 |---|---|
 | `completed` | Transfer finished and the transferred GFF3 passed validation without warnings. |
-| `completed-with-warnings` | Transfer finished and the transferred GFF3 passed validation, but warnings need review. |
-| `validation-failed` | Transfer finished, but the transferred GFF3 has structural errors. All evidence is kept for review; do not use the annotation downstream without fixing the errors. |
+| `completed-with-warnings` | Structural validation passed, but structural warnings need review or LiftOn execution health is unknown. |
+| `validation-failed` | Structural errors must be resolved before downstream use. Evidence is retained. |
+| `transfer-degraded` | LiftOn reported partial/failed execution or recorded failures. Results are partial, even if structurally valid. Simultaneous structural errors remain visible. |
+| `assessment-incomplete` | An explicit refresh did not finish. Derived assessment files may be stale or mixed; retry before interpreting protein groups. |
 
-### Target sequence
+## Refresh an existing assessment
 
-| Item | Meaning |
-|---|---|
-| Target bases that are not A, C, G, or T | The target's bases written as `N`, where its sequence is unknown, and as other codes: IUPAC codes, where it is ambiguous, such as `R` for A or G, and gap characters (`-` or `.`). A codon containing one cannot be translated, so every gene whose coding sequence contains one is listed for review with the reason *unresolved bases* (see *Proteins* below). Lowercase bases, which some assemblies use to mark repeats, count as resolved. The input check warns about these bases before LiftOn runs; the count shown here is the summary step's, from the same target. |
+On Run Details, press `r`, inspect the exact command, and explicitly start the refresh. Opening a run never starts it. A dry-run gate permits only assessment, provenance, and citation jobs. Configuration is checked by the application; retained upstream artifacts must match their recorded checksums and configuration. Missing or incompatible evidence is refused rather than triggering resolution, transfer, validation, or extraction.
 
-### Transferred GFF3 structural validation
+Direct execution uses the same restricted workflow and unmodified application-saved configuration:
 
-| Item | Meaning |
-|---|---|
-| Status | Result of the structural check of the transferred GFF3: passed or failed. It checks the GFF3 version header, coordinates, strand, CDS phase, identifiers, and parent relationships, not biological correctness. A failed check is a scientific result that is kept for review, not a failed workflow execution. |
-| Errors | Structural problems in the transferred GFF3 that make it unsafe for downstream use. Any error sets the run status to `validation-failed`. The validation report lists each error. |
-| Warnings | Structural findings in the transferred GFF3 that should be reviewed but do not block downstream use. Warnings without errors set the run status to `completed-with-warnings`. |
+```bash
+snakemake provenance/assessment-refresh.json \
+  --snakefile <package>/workflows/annotation-transfer/assessment.smk \
+  --directory <run-dir> --configfile <run-dir>/config.yaml \
+  --cores <n> --use-conda --rerun-incomplete --keep-incomplete \
+  --forcerun begin_assessment_refresh summarize_annotation_transfer
+```
+
+Refresh writes sequence-backed assessment, provenance, and citation records while preserving upstream bytes and timestamps. Previous derived reports and logs are retained under `logs/assessment-refresh/`. Completion records source/output checksums and assessment implementation checksums in `provenance/assessment-refresh.json`. The pending guard remains after failure or cancellation, and protein groups stay unavailable until an explicit retry completes. Retry verifies retained evidence again; it does not repair or rerun LiftOn. This may improve the assessment of an NCBI-derived annotation too, without improving the annotation itself.
 
 ## Transfer
 
@@ -66,6 +81,12 @@ The scientific status saved by the workflow. A Snakemake process that exits succ
 | DNA identity per transcript model | LiftOn aligns each transferred transcript sequence to its reference transcript and records the share of identical aligned positions as `dna_identity`. The summary gives the minimum, mean, and maximum over all transcript models carrying that value; 100% means the transcript sequence is unchanged. |
 | Protein identity per transcript model | LiftOn translates each transferred coding transcript and records the share of identical aligned amino acids against the reference protein as `protein_identity`. Non-coding transcripts carry no value. The summary gives the minimum, mean, and maximum over all transcript models carrying it. Protein identity can stay at 100% while DNA identity is lower, because synonymous changes do not alter the protein. |
 
+### Target sequence
+
+| Item | Meaning |
+|---|---|
+| Target bases that are not A, C, G, or T | The target's bases written as `N`, where its sequence is unknown, and as other codes: IUPAC codes, where it is ambiguous, such as `R` for A or G, and gap characters (`-` or `.`). A codon containing one cannot be translated, so every gene whose coding sequence contains one is listed for review with the reason *unresolved bases* (see *Proteins* below). Lowercase bases, which some assemblies use to mark repeats, count as resolved. The input check warns about these bases before LiftOn runs; the count shown here is the summary step's, from the same target. |
+
 ### Mutation classes
 
 | Value | Meaning |
@@ -85,15 +106,16 @@ The scientific status saved by the workflow. A Snakemake process that exits succ
 
 ## Proteins
 
-The summary step rates every coding gene's protein and lists the genes that need a closer look; the workflow's [README](README.md) explains why and how. The tab shows the rating's counts and the list of genes to review; a warning replaces the list when the per-feature table is missing or cannot be read.
+The summary step rates every coding gene's protein and lists the genes that need a closer look; the workflow's [README](README.md) explains why and how. The tab shows the rating's counts and all rated reference coding genes, including unchanged and untransferred genes, with review-reason filters; a warning replaces the list when the per-feature table is missing or cannot be read.
 
-The summary at the top splits the rated genes into three groups, which add up to all of them:
+Assessments split rated genes into four disjoint groups, in the precedence order below. They add up to all rated genes; independent review reasons remain visible even when equality is unverified. Older assessments missing the required evidence are rejected rather than reinterpreted; refresh them explicitly from retained evidence.
 
 | Item | Meaning |
 |---|---|
-| Exact match | Not listed for review, and the predicted protein is identical to the reference: category *unchanged*. Synonymous changes in the DNA can remain. |
-| Near match | Not listed for review, but the protein changed (substitutions or an in-frame indel) while its identity stays at or above the minimum protein identity, shown in the label. |
-| Needs review | Listed for review with at least one reason; the list below shows them. |
+| Needs review | At least one review reason, regardless of equality/completeness. Equality never clears a reason. |
+| Unverified | No review reason, but a coding transcript, export, supported translation, or unambiguous correspondence is missing. This is not a biological disruption. |
+| Exact match | No review reason, and every reference coding transcript has an identical supported primary-copy protein; no unmatched additional transcripts. Stop symbols are significant. |
+| Near match | Supported exports differ, without a review reason; LiftOn's identity is at or above the configured threshold. |
 
 Each count is followed by its share of the rated genes.
 
@@ -115,7 +137,7 @@ The list puts the genes most likely to carry a real change first: those that are
 | disrupted | A frameshift, a premature stop codon, a missing stop codon, or a lost start changes the protein's end or reading frame. |
 | in-frame indel | Amino acids were inserted or deleted without shifting the reading frame. |
 | substitutions | The protein differs by amino-acid substitutions only. |
-| unchanged | The predicted protein is identical to the reference. |
+| unchanged | LiftOn reports no protein change. Inspect exported equality separately; these can disagree. |
 
 When a gene has several transcripts, the most severe category among them counts, and its protein identity is the lowest among them.
 
@@ -128,11 +150,110 @@ When a gene has several transcripts, the most severe category among them counts,
 | below threshold | The protein identity lies below the minimum protein identity. | Whether the gene sits among related genes, so the copy may sit at the wrong member of its family. |
 | unresolved bases | The coding sequence contains bases that are not A, C, G, or T. | Whether an unresolved base explains the change; resolving the target first, for example with deeper sequencing, gives a cleaner rating. |
 
+Sequence disagreement means LiftOn reported an unchanged protein but a supported exported protein differs. Inspect the literal sequences and CDS boundaries; do not strip stops or interpret this discrepancy as a confirmed biological mutation. Gene facts retain LiftOn's original identity, category, and mutation classes beside the equality evidence. The unverified filter shows genes in the unverified group; it does not hide independent review reasons.
+
 The *Proteins genome review* section below explains how to check each reason in the browser.
+
+### Gene details and sequence comparison
+
+On the Proteins list, press Enter to open Gene details. One shared tab bar contains Gene, Genomic DNA, CDS DNA, and Amino acids; Tab/←/→ switches between them. The initial Gene tab shows the gene's facts, with ↑/↓ and PageUp/PageDown scrolling on small terminals. Sequence tabs open a sole transcript/target-copy pair directly; multiple pairs use a chooser within the same page and retain a pair-switching action. Every recorded coding gene is accessible, including unchanged and untransferred genes. Missing or unmatched transcripts are explicit choices, not silently substituted isoforms. Transcripts without CDS stay selectable: their identity, available transcript export and length, and genomic comparison are retained. CDS/protein views explicitly report that the transcript has no annotated CDS; this is not reported as a missing transcript.
+
+Sequence evidence is loaded only after opening a sequence tab; Gene facts remain available if it is missing. Extraction runs with the transfer, but alignments do not. Opening an unprepared selection automatically starts the separate support workflow for only this transcript/copy and sequence type. A bright spinner between Ref and Tgt indicates preparation; saved alignment markers replace it in the same row when finished. Sequence rows, tables, and actions stay in place, with “—” for alignment metrics until the result is verified. Loading/background feedback on other tabs or before sequences are available uses the reserved bottom row. There are no manual start controls or live logs on this page. The saved comparison appears automatically when finished. Commands, complete logs, and provenance remain attached to the request. A compatible saved result opens without another process. Until preparation finishes, reference/target rows are unaligned and do not imply paired positions or differences; both coordinate labels sit above them. Failed preparation is reported on the page without an automatic retry loop; reopening it permits a new linked attempt. Esc from a main tab returns directly to the protein list, cancelling unfinished preparation and waiting for cleanup first. The list retains its filter and selection. Genomic DNA includes introns; CDS is spliced. Select Previous/Next window with the usual list keys and activate with Enter. The two rows move together through saved global alignment columns; resizing changes the visible width. Switch back to Gene without interrupting background preparation. `?` opens help without losing the comparison selection. Layout budgets include wrapped shortcuts and the surrounding application banner/footer. Comparison details use tables: reference/target lengths and coding boundaries are separate from length change, exact identity, paired fraction, and window columns. Marker meanings are in `?` Help. Smaller views omit secondary tables while keeping the sequences and selected action visible; if controls cannot fit, enlarge the terminal. Stored evidence is never removed by resizing.
+
+Coordinates are 1-based inclusive: genomic positions for genomic DNA, exported spliced positions for CDS, and residue positions for proteins. gffread removes the first CDS phase's incomplete leading codon bases from its CDS export; diagnostics retain the starting phase and both annotated CDS length (sum of segment lengths) and exported CDS length. Exported CDS coordinates start at 1 after that trimming. Gene-oriented negative strands show decreasing genomic coordinates. Gaps consume no position; protein stop markers are not residues and consume no residue position. A window containing only gaps/stops has no residue range.
+
+Lengths show reference → target and their difference, in nucleotides or amino acids. Protein length excludes stop markers. Spliced transcript lengths include UTRs when annotated. Exact identity is unambiguous exact matches divided by all alignment columns, including gaps and displayed stops. Paired fraction is columns occupied in both rows divided by all columns; it does not establish homology or biological correctness. Neither number replaces LiftOn's ratings.
+
+A vertical bar marks an exact match, `:` compatible ambiguity, `.` an incompatible mismatch, and `-` an alignment gap in either sequence. A shared ambiguous symbol is still uncertain, not confirmed identity. DNA uses A green, C bright blue, G yellow, T red, and ambiguity magenta. Mismatches have problem highlighting; the marker row and literal symbols remain meaningful without color.
+
+Amino acids use one-letter codes. An underlined first residue marks an annotated CDS beginning in phase zero with ATG; methionine elsewhere does not establish a start. Coding-boundary diagnostics state present versus missing-or-partial starts/stops and count internal stops. A supported terminal stop is displayed as `*` even when omitted from gffread's protein FASTA; internal stops are problem-highlighted. Standard-code stop codons are TAA, TAG, and TGA in frame. Partial models and ambiguous codons can make a boundary uncertain. Only the standard genetic code is supported; mitochondrial and exceptional translations are deferred.
+
+For missing transfers, choose a target chromosome/contig and save the inspection decision. Suggestions use names/header aliases and consistent transferred placements; users can choose any target contig. The execution screen shows the exact Snakemake command. Only the inspection may run. A prepared inspection requires a matching comparison and completion provenance with a valid output checksum. A missing, truncated, or inconsistent artifact is shown as incomplete without blocking other inspections or the gene's ordinary comparisons. Pending inspections can be resumed. Selecting an incomplete inspection offers a new linked retry decision; the original decision and all partial files remain unchanged. The same retention rule applies to automatically retried model comparisons when reopening their page. Requests are keyed by source evidence, selection, and the support implementation/settings, so changed inputs do not silently reuse old alignments.
+
+**Target location unverified** means the target sequence was taken from the same numeric interval, not a mapped corresponding gene. A contig choice does not verify the location. Out-of-range intervals are unavailable; an interval extending past the target end is marked clipped. No match here does not prove gene loss. Such an inspection establishes genomic DNA only, never a target CDS or protein. Return to transferred-model evidence to inspect annotated sequences.
+
+### IUPAC nucleotide symbols
+
+| Code | Meaning |
+|---|---|
+| A | Adenine |
+| C | Cytosine |
+| G | Guanine |
+| T | Thymine |
+| R | A or G; purine |
+| Y | C or T; pyrimidine |
+| S | G or C |
+| W | A or T |
+| K | G or T |
+| M | A or C |
+| B | C, G, or T; not A |
+| D | A, G, or T; not C |
+| H | A, C, or T; not G |
+| V | A, C, or G; not T |
+| N | Any base; unknown |
+
+A versus R is compatible but uncertain; C versus R is incompatible. Literal assembly gap symbols are not inferred bases; an interval containing unsupported symbols is unavailable rather than silently altered.
+
+### Amino-acid symbols
+
+| One letter | Three letters | Full name |
+|---|---|---|
+| A | Ala | Alanine |
+| R | Arg | Arginine |
+| N | Asn | Asparagine |
+| D | Asp | Aspartic acid |
+| C | Cys | Cysteine |
+| E | Glu | Glutamic acid |
+| Q | Gln | Glutamine |
+| G | Gly | Glycine |
+| H | His | Histidine |
+| I | Ile | Isoleucine |
+| L | Leu | Leucine |
+| K | Lys | Lysine |
+| M | Met | Methionine |
+| F | Phe | Phenylalanine |
+| P | Pro | Proline |
+| S | Ser | Serine |
+| T | Thr | Threonine |
+| W | Trp | Tryptophan |
+| Y | Tyr | Tyrosine |
+| V | Val | Valine |
+| B | Asx | Aspartic acid or asparagine (D/N) |
+| Z | Glx | Glutamic acid or glutamine (E/Q) |
+| J | Xle | Isoleucine or leucine (I/L) |
+| X | Xaa | Unknown amino acid |
+| U | Sec | Selenocysteine; exceptional translation, not supported here |
+| O | Pyl | Pyrrolysine; exceptional translation, not supported here |
+| * | — | Stop codon, not an amino acid |
+| - | — | Alignment gap, not an amino acid |
+
+## Validation
+
+Validation follows Proteins in the tab bar. It shows structural status and counts, then every saved finding separately, with Log Level and Message columns. Repeated messages are not grouped; original line numbers and report order within each level are retained, with errors before warnings. All findings come from the transferred-GFF3 validator, so no redundant Source column is shown. ↑/↓ selects a finding; PageUp/PageDown moves by a page. Only visible rows are rendered, including after resizing. Files links the raw report. Missing or inconsistent reports are marked unavailable; saved counts remain visible.
+
+| Item | Meaning |
+|---|---|
+| Status | Result of the structural check of the transferred GFF3: passed or failed. It checks the GFF3 version header, coordinates, strand, CDS phase, identifiers, and parent relationships, not biological correctness. A failed check is a scientific result that is kept for review, not a failed workflow execution. |
+| Errors | Structural problems in the transferred GFF3 that make it unsafe for downstream use. Any error sets the run status to `validation-failed`. The validation report lists each error. |
+| Warnings | Structural findings in the transferred GFF3 that should be reviewed but do not block downstream use. Warnings without errors ordinarily set `completed-with-warnings`; degraded execution takes precedence and remains separately visible. |
+
+### Common warnings and their causes
+
+These warnings describe GFF3 structure, not confirmed biological changes. The raw LiftOn output is retained unchanged.
+
+| Warning | Cause and interpretation | What to check |
+|---|---|---|
+| `phase should be '.' for non-CDS feature 'exon'` | GFF3 column 8 is a coding phase only for CDS rows. Exons, genes, and transcripts should use `.`. A numeric value on an exon can arise when an exporter carries a CDS phase onto another feature type. The warning alone does not establish which tool introduced it, a frameshift, or an incorrect protein. | Inspect the reported line and compare the reference and raw transferred GFF3. In a reviewed derivative, use `.` for non-CDS rows; do not erase valid CDS phases or overwrite raw evidence. |
+| `ID 'cds-example' is used by 2 feature lines (valid for a shared multi-part feature)` | One discontinuous feature, such as a CDS split across exons, can validly share its ID across several rows. The validator warns whenever an ID repeats; it does not establish whether those rows truly belong to one feature. This is not a count of duplicated genes. | Check that the rows are compatible parts of the same feature: type, sequence, strand, and parent relationships. Keep a legitimate multi-part ID shared; unrelated features with colliding IDs need distinct IDs and consistent Parent references in a reviewed derivative. |
+| `feature has no ID attribute` | A non-exon row has no ID. Some unreferenced features can omit it, but a feature named by another row's Parent must have a matching ID; a missing parent match is an error. | Check the feature's role and parent/child relationships before assigning an ID in a derivative. |
 
 ## Files
 
 The run directory and the run's own files are explained in the general run results page.
+
+### Input files
+
+Reference genome FASTA, reference annotation GFF3, and target genome FASTA are listed as run copies under `resolved/`, relative to the run directory. These are the files the workflow used, for both local and remote inputs. Original local source paths are also shown when recorded. Each path is checked independently and marked missing if unavailable; a removed original does not make its retained run copy unavailable.
 
 ### Derived files
 
@@ -145,6 +266,7 @@ Rewrites of this run's GFF3 made with find and replace, listed under the run dir
 | Per-feature transfer table (TSV) | One row per selected reference feature and per target copy, with LiftOn's target identifiers, coordinates, transfer method, lowest identities, and mutation classes. Feature types are the reference types, even when LiftOn emits a coding feature as `gene`. |
 | Metrics (JSON) | All metrics shown on this page with their persisted one-line definitions, in machine-readable form. |
 | Completion summary (JSON) | The entry point read by this application: run status, the metrics, and links to all reports and evidence. |
+| Sequence evidence | `results/sequences/index.json` links extracted per-gene sequences and diagnostics. The directory also holds transcript/CDS/protein FASTAs, gffread coding-status derivatives, and extraction commands. Requested alignments live in `results/sequence-comparisons/`; unverified region inspections in `results/sequence-inspections/`. Each has its own immutable decision and completion provenance, separate from the initial run. |
 | Validation report (JSON) | Every structural validation error and warning found in the transferred GFF3. |
 | Target unresolved bases (BED) | The target's intervals of bases that are not A, C, G, or T, in 0-based BED coordinates: the evidence behind each gene's count of unresolved bases, readable in any genome browser. |
 

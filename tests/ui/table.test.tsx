@@ -35,6 +35,24 @@ test('caps a very long leading cell so the last column keeps room', () => {
   assert.equal(meaningColumn, 30);
 });
 
+test('allows wider leading columns without truncating selected-row labels', () => {
+  const label = 'long-investigation-finding-sentinel';
+  const output = renderToString(
+    <Table
+      header={['A', 'B', 'C']}
+      rows={[[label, '12', 'detail-sentinel']]}
+      selectedRow={0}
+      maximumLeadingColumnWidth={48}
+    />,
+    {
+      columns: 100,
+    },
+  );
+  assert.ok(output.includes(label));
+  assert.ok(output.includes('detail-sentinel'));
+  assert.ok(output.includes('›'));
+});
+
 test('right-aligns the columns it is asked to, for numbers in a column of their own', () => {
   const output = renderToString(
     <Table header={['Group', 'Genes', 'Meaning']} rows={[['exact', '10,091', 'Same.'], ['near', '7', 'Close.']]} align={['left', 'right']} />,

@@ -26,6 +26,8 @@ def provenance(workflow_id: str, inputs: dict, configuration: dict, released: bo
             "observed": {
                 "snakemake": {"version": "9.0.0", "source": "workflow-runtime"},
                 "lifton": {"version": "1.0.14", "source": "installed-package"},
+                "gffread": {"version": "fixture-gffread", "source": "executable"},
+                "parasail-aligner": {"version": "fixture-aligner", "source": "executable"},
                 "parasail": {"status": "unavailable", "reason": "package metadata not found"},
                 "minimap2": {"version": "2.31-r1215", "source": "executable"},
                 "miniprot": {"version": "0.18-r281", "source": "executable"},

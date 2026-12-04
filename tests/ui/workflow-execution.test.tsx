@@ -81,9 +81,22 @@ async function startExecution(input: TestInput, output: TestOutput): Promise<voi
 }
 
 const stages = [
-  {id: 'resolve-inputs', label: 'Resolve inputs', rules: ['resolve_reference', 'resolve_target']},
-  {id: 'validate-inputs', label: 'Validate inputs', rules: ['validate_inputs']},
-  {id: 'summarize-results', label: 'Summarize results'},
+  {
+    id: 'resolve-inputs',
+    label: 'Resolve inputs',
+    description: 'origin-details-marker: source checksums remain available alongside the local copies for later reproducibility checks.',
+    rules: ['resolve_reference', 'resolve_target'],
+  },
+  {
+    id: 'validate-inputs',
+    label: 'Validate inputs',
+    description: 'relationship-details-marker: sequence coordinates must agree.',
+    rules: ['validate_inputs'],
+  },
+  {
+    id: 'summarize-results',
+    label: 'Summarize results',
+  },
 ];
 
 function eventLine(event: Record<string, unknown>): string {
@@ -188,6 +201,77 @@ test('reports stage progress from structured events, never from console text', a
   const finalFrame = await waitForOutput(output, value => value.includes('Workflow run succeeded'));
   assert.match(finalFrame, /✔ Resolve inputs\s+2\/2/);
   assert.match(finalFrame, /2\/2 jobs/);
+});
+
+test('shows complementary descriptions only while their stage runs or fails, including wrapped layouts', async context => {
+  const tempDir = await mkdtemp(join(tmpdir(), 'workflow-stage-descriptions-'));
+  context.after(() => rm(tempDir, {
+    recursive: true,
+    force: true,
+  }));
+  const eventsPath = join(tempDir, 'events.jsonl');
+  let releaseRun = (): void => {};
+  const finished = new Promise<void>(resolve => {
+    releaseRun = resolve;
+  });
+  let started = false;
+  const {input, output, instance} = renderExecution(eventsPath, async run => {
+    started = true;
+    await finished;
+    return {
+      ...run,
+      exitCode: 0,
+    };
+  });
+  context.after(() => {
+    releaseRun();
+    instance.unmount();
+  });
+  const frame = (): string => output.readOutput().split('\x1b[G').at(-1)!;
+  await rendered(instance);
+  await pressKey(input, ARROW_DOWN);
+  await pressKey(input, ENTER);
+  await waitFor(() => started, 'the injected executor started');
+  await appendFile(eventsPath,
+    eventLine({
+      type: 'run-info',
+      jobs: {
+        resolve_reference: 1,
+        validate_inputs: 1,
+      },
+      total: 2,
+    }) + eventLine({
+      type: 'job-started',
+      job_id: 1,
+      rule: 'resolve_reference',
+    }),
+  );
+  await waitForOutput(output, () => frame().includes('origin-details-marker'));
+  assert.ok(!frame().includes('relationship-details-marker'));
+  output.columns = 40;
+  output.emit('resize');
+  await rendered(instance);
+  await waitFor(() => frame().includes('origin-details-marker') && frame().split('\n').length <= output.rows, 'wrapped descriptions fit alongside the log');
+  output.columns = 200;
+  output.emit('resize');
+  await rendered(instance);
+  await appendFile(eventsPath,
+    eventLine({
+      type: 'job-finished',
+      job_id: 1,
+    }) + eventLine({
+      type: 'job-started',
+      job_id: 2,
+      rule: 'validate_inputs',
+    }),
+  );
+  await waitForOutput(output, () => frame().includes('relationship-details-marker') && !frame().includes('origin-details-marker'));
+  await appendFile(eventsPath, eventLine({
+    type: 'job-failed',
+    job_id: 2,
+    rule: 'validate_inputs',
+  }));
+  await waitForOutput(output, () => frame().includes('✖') && frame().includes('relationship-details-marker'));
 });
 
 test('marks the failing stage and keeps the reported reason', async context => {

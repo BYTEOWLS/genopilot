@@ -200,6 +200,9 @@ class CollectTransferMetricsTests(unittest.TestCase):
                 ],
             )
 
+            self.assertEqual(metrics["schema_version"], 1)
+            self.assertEqual(summary["schema_version"], 1)
+            self.assertEqual(summary["metrics"]["schema_version"], 1)
             self.assertEqual(summary["workflow"], {"id": "annotation-transfer", "version": 1})
             self.assertEqual(summary["status"], "completed-with-warnings")
             self.assertEqual(summary["metrics"]["payload"], metrics)
@@ -454,17 +457,17 @@ class CollectTransferMetricsTests(unittest.TestCase):
             )
             self.assertEqual(
                 proteins["genes_by_review_reason"],
-                {"unmapped_or_lost": 1, "disrupted": 1, "below_threshold": 1, "unresolved_bases": 0},
+                {"unmapped_or_lost": 1, "disrupted": 1, "below_threshold": 1, "unresolved_bases": 0, "sequence_disagreement": 0},
             )
             self.assertEqual(proteins["genes_listed_for_review"], 2)
             self.assertEqual(
-                proteins["genes_by_match"], {"exact_match": 1, "near_match": 0, "needs_review": 2}
+                proteins["genes_by_match"], {"exact_match": 0, "near_match": 0, "needs_review": 2, "unverified": 1}
             )
             for key in proteins:
                 if key not in ("source", "unresolved_intervals"):
                     self.assertIn(key, metrics["definitions"])
 
-    def test_counts_a_changed_protein_above_the_threshold_as_a_near_match(self) -> None:
+    def test_does_not_claim_a_near_match_without_sequence_evidence(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             args = self.prepare(Path(tmp))
             args.raw_gff3.write_text(
@@ -479,7 +482,7 @@ class CollectTransferMetricsTests(unittest.TestCase):
             self.assertEqual(rows[0]["protein_category"], "substitutions")
             self.assertEqual(rows[0]["review_reasons"], "")
             self.assertEqual(
-                metrics["proteins"]["genes_by_match"], {"exact_match": 0, "near_match": 1, "needs_review": 2}
+                metrics["proteins"]["genes_by_match"], {"exact_match": 0, "near_match": 0, "needs_review": 2, "unverified": 1}
             )
 
     def test_leaves_non_coding_features_unrated(self) -> None:

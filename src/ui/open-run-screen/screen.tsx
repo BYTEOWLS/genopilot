@@ -64,9 +64,13 @@ function RunStatus({run}: {run: DiscoveredRun}): React.JSX.Element {
     case 'completed':
       return <Alert variant="success">Status: Completed</Alert>;
     case 'completed-with-warnings':
-      return <Alert variant="success">Completed with warnings</Alert>;
+      return <Alert variant="warning">Completed with warnings</Alert>;
     case 'validation-failed':
       return <Alert variant="error">Validation failed</Alert>;
+    case 'assessment-incomplete':
+      return <Alert variant="error">Assessment refresh incomplete — retry required</Alert>;
+    case 'transfer-degraded':
+      return <Alert variant="error">Degraded transfer — partial results</Alert>;
     case 'incomplete':
       return <Alert variant="warning">Incomplete, interrupted, or failed</Alert>;
     case 'corrupt':

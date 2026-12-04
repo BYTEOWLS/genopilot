@@ -1,26 +1,38 @@
-import React from 'react';
+import React, {useMemo, useState} from 'react';
+import type {AnnotationTransferConfiguration} from '../../workflows/annotation-transfer/configuration.js';
+import {annotationTransferInputFiles, type AnnotationTransferInputFiles} from '../../workflows/annotation-transfer/input-files.js';
+import {AnnotationTransferOverview, type AnnotationOverviewDestination} from './annotation-transfer-overview.js';
+import {SelectableTable} from '../components/selectable-list.js';
+import {Section} from '../components/section.js';
 import {Box} from 'ink';
 import type {AnnotationTransferResult, ResultPath,} from '../../workflows/annotation-transfer/results.js';
 import type {TabDefinition} from '../components/tabs.js';
 import {sanitizeTerminalText} from '../sanitize.js';
 import {SectionList, type SectionListItem} from './section-list.js';
 
-export type AnnotationTransferTabId = 'overview' | 'transfer' | 'evidence' | 'proteins' | 'files' | 'run' | 'citation';
+export type AnnotationTransferTabId = 'overview' | 'validation' | 'transfer' | 'evidence' | 'proteins' | 'files' | 'run' | 'citation';
 
 export const annotationTransferTabs: readonly TabDefinition<AnnotationTransferTabId>[] = [
   {id: 'overview', label: 'Overview'},
   {id: 'transfer', label: 'Transfer'},
   {id: 'evidence', label: 'Model Evidence'},
   {id: 'proteins', label: 'Proteins'},
+  {
+    id: 'validation',
+    label: 'Validation',
+  },
   {id: 'files', label: 'Files'},
   {id: 'run', label: 'Run Details'},
   {id: 'citation', label: 'Citation'},
 ];
 
+const validationColumns = ['Log Level', 'Message'];
+
 export type ResultSection = {id: string; tab: AnnotationTransferTabId; title: string; items: SectionListItem[]};
 
 const reportLabels: Record<string, string> = {
   feature_transfer: 'Per-feature transfer table (TSV)',
+  sequence_evidence: 'Sequence evidence',
   aggregated_metrics: 'Metrics (JSON)',
   completion_summary: 'Completion summary (JSON)',
   validation: 'Validation report (JSON)',
@@ -75,6 +87,21 @@ function pathItems(
   });
 }
 
+function inputFileItems(files: AnnotationTransferInputFiles): SectionListItem[] {
+  const labels: Record<keyof AnnotationTransferInputFiles, string> = {
+    reference_fasta: 'Reference genome FASTA',
+    reference_gff3: 'Reference annotation GFF3',
+    target_fasta: 'Target genome FASTA',
+  };
+  return (Object.keys(labels) as (keyof AnnotationTransferInputFiles)[]).flatMap(key => {
+    const file = files[key];
+    return [
+      resultPathItem(`input.${key}.run`, `${labels[key]} (run copy)`, file.runCopy),
+      ...(file.source ? [resultPathItem(`input.${key}.source`, `${labels[key]} (original source)`, file.source)] : []),
+    ];
+  });
+}
+
 function unresolvedBasesItem(value: AnnotationTransferResult['proteins']['unresolvedTargetBases']): SectionListItem {
   const total = value.n + value.other;
   return {id: 'proteins.unresolved_target_bases', label: 'Target bases that are not A, C, G, or T',
@@ -120,18 +147,24 @@ function annotationTransferSections(result: AnnotationTransferResult): ResultSec
     },
     {
       id: 'unresolved-bases',
-      tab: 'overview',
+      tab: 'evidence',
       title: 'Target Sequence',
       items: [unresolvedBasesItem(result.proteins.unresolvedTargetBases)],
     },
     {
       id: 'validation',
-      tab: 'overview',
+      tab: 'validation',
       title: 'Transferred GFF3 Structural Validation',
       items: [
         {id: 'validation.status', label: 'Status', value: result.validation.status, row: true},
         {id: 'validation.errors', label: 'Errors', value: result.validation.errors, row: true, color: result.validation.errors > 0 ? 'red' : undefined},
         {id: 'validation.warnings', label: 'Warnings', value: result.validation.warnings, row: true, color: result.validation.warnings > 0 ? 'yellow' : undefined},
+        ...(result.validation.detailsUnavailable ? [{
+          id: 'validation.details_unavailable',
+          label: 'Details',
+          value: result.validation.detailsUnavailable,
+          color: 'yellow',
+        }] : []),
       ],
     },
     {id: 'reports', tab: 'files', title: 'Generated Reports', items: pathItems('report', reportLabels, result.reports)},
@@ -147,16 +180,32 @@ export function AnnotationTransferResults({
   result,
   tab,
   overviewHeader,
+  configuration,
+  runDirectory,
+  pathExists,
+  onOpenOverview,
+  overviewIndex,
+  onSelectOverview,
+  onRevealList,
   filesHeader,
   filesFooter,
   runDetails,
   citation,
   proteins,
+  visibleRows,
+  inputActive,
 }: {
   result: AnnotationTransferResult;
   tab: AnnotationTransferTabId;
-  /** The execution outcome and run status, shown above the validation. */
+  /** Scientific status, missing evidence, and execution failures, without duplicate success messages. */
   overviewHeader: React.ReactNode;
+  configuration: AnnotationTransferConfiguration;
+  runDirectory: string;
+  pathExists: (path: string) => boolean;
+  onOpenOverview: (destination: AnnotationOverviewDestination) => void;
+  overviewIndex: number;
+  onSelectOverview: (index: number, line: number) => void;
+  onRevealList: () => void;
   /** The run directory, shown above the reports. */
   filesHeader: React.ReactNode;
   /** The run's own files, shown below the source evidence. */
@@ -167,17 +216,94 @@ export function AnnotationTransferResults({
   citation: React.ReactNode;
   /** The Proteins tab's rating and review list, owned by `useProteinReview`. */
   proteins: React.ReactNode;
+  visibleRows: number;
+  inputActive: boolean;
 }): React.JSX.Element {
+  const [validationIndex, setValidationIndex] = useState(0);
+  const validationRows = useMemo(() => {
+    return [
+      ...(result.validation.errorMessages ?? []).map(message => ['Error', message]),
+      ...(result.validation.warningMessages ?? []).map(message => ['Warning', message]),
+    ];
+  }, [result.validation]);
   return (
     <Box flexDirection="column">
-      {tab === 'overview' ? overviewHeader : null}
-      {tab === 'files' ? filesHeader : null}
-      {annotationTransferSections(result).filter(section => section.tab === tab).map(section => (
-        <SectionList key={section.id} title={section.title} items={section.items} />
+      {tab === 'overview' ? (
+        <AnnotationTransferOverview
+          result={result}
+          configuration={configuration}
+          outcome={overviewHeader}
+          visibleRows={visibleRows}
+          inputActive={inputActive}
+          onOpen={onOpenOverview}
+          selectedIndex={overviewIndex}
+          onSelect={onSelectOverview}
+        />
+      ) : null}
+      {tab === 'files' ? (
+        <>
+          {filesHeader}
+          <SectionList
+            title="Input files"
+            items={inputFileItems(annotationTransferInputFiles(configuration.inputs, runDirectory, pathExists))}
+          />
+        </>
+      ) : null}
+      {annotationTransferSections(result).filter(section => section.tab === tab).map((section, index) => (
+        <SectionList key={section.id} title={section.title} items={section.items} marginTop={index === 0 && tab !== 'files' ? 0 : 1} />
       ))}
+      {tab === 'validation' ? (
+        <Section title="Structural validation findings">
+          <Box marginTop={1} marginBottom={1} flexDirection="column">
+            <SelectableTable
+              header={validationColumns}
+              rows={validationRows}
+              selectedIndex={validationIndex}
+              onSelect={index => {
+                setValidationIndex(index);
+                onRevealList();
+              }}
+              active={inputActive}
+              height={Math.max(4, visibleRows - 13)}
+              noun="findings"
+            />
+          </Box>
+          {validationRows.length === 0 ? (
+            <SectionList title="Validation" items={[{
+              id: 'validation.details',
+              label: 'Details',
+              value: result.validation.detailsUnavailable ?? 'No structural validation findings.',
+            }]} />
+          ) : null}
+        </Section>
+      ) : null}
       {tab === 'files' ? filesFooter : null}
       {tab === 'proteins' ? proteins : null}
-      {tab === 'run' ? runDetails : null}
+      {tab === 'run' ? (
+        <>
+          {result.executionHealth ? (
+            <SectionList title="Transfer execution health" items={[
+              {
+                id: 'execution_health.status',
+                label: 'Status',
+                value: result.executionHealth.status,
+                color: result.executionHealth.status === 'degraded' ? 'red' : undefined,
+              },
+              {
+                id: 'execution_health.explanation',
+                label: 'Evidence',
+                value: result.executionHealth.explanation,
+              },
+              {
+                id: 'execution_health.manifest',
+                label: 'Failure records',
+                value: result.evidence.run_manifest?.path ?? 'unavailable',
+              },
+            ]} marginTop={0} />
+          ) : null}
+          {runDetails}
+        </>
+      ) : null}
       {tab === 'citation' ? citation : null}
     </Box>
   );
