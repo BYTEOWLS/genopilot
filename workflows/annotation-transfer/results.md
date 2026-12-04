@@ -10,7 +10,7 @@ Overview summarizes the run and provides routes into the evidence:
 
 - **Run outcome:** a table of reference genome, reference annotation, and target genome, with Input, SourceDB, and Name. The Name column uses the remaining terminal width and wraps long values. SourceDB is the saved provider or Local file; Name is the saved accession identifier or local path, not a newly looked-up organism name. Execution failures, missing evidence, and a warning against using structurally invalid annotations stay visible. Saved completion status is on Run Details; structural status and counts are on Validation.
 - **Transfer outcome:** mapped reference features out of the selected set, unmapped features, and additional target copies across reference features. Additional copies do not increase mapping coverage.
-- **Protein outcome:** exact matches, near matches with the configured identity threshold, and genes needing review, with shares of all assessed reference coding genes. Only primary copies are rated. Predicted protein similarity is not biological validation.
+- **Protein outcome:** sequence-verified exact matches, near matches, genes needing review, and unverified evidence, with shares of all assessed reference coding genes. Older assessments without sequence-backed groups require explicit refresh. Only primary copies are rated. Predicted protein similarity is not biological validation.
 - **Where to look next:** select transfer details, all assessed coding genes, a protein review reason, or structural findings. ↑/↓ selects an investigation; Enter opens its destination. PageUp/PageDown scrolls the whole overview so the summary stays accessible on short terminals. Selection brings the active finding into view. Protein destinations apply the selected filter; Enter on a gene opens details and sequence comparisons. Genome inspection is available from Proteins.
 
 Review reasons overlap and must not be added together. *Needs review* means automatically flagged, not unfinished human review. Zero findings remain selectable. Raw report paths are on Files; whole-target unresolved-base totals are secondary context on Model Evidence.
@@ -21,13 +21,31 @@ A *pinned annotation* means the annotation tied to a specific provider reference
 
 ### Run status
 
-Run Details retains the saved status. A successful Snakemake process can still produce structural errors. Scientific status describes the structural check, not biological correctness.
+Run Details and Overview show structured LiftOn execution health separately from structural validation. A successful Snakemake process does not establish a successful transfer: LiftOn can retain partial output after internal failures. Existing runs also surface failures in their retained manifest, without rewriting results. Missing, unsupported, or contradictory evidence never confirms success. Neither execution success nor structural validity establishes biological correctness.
 
 | Status | Meaning |
 |---|---|
 | `completed` | Transfer finished and the transferred GFF3 passed validation without warnings. |
-| `completed-with-warnings` | Transfer finished and the transferred GFF3 passed validation, but warnings need review. |
-| `validation-failed` | Transfer finished, but structural errors must be resolved before downstream use. Evidence is retained. |
+| `completed-with-warnings` | Structural validation passed, but structural warnings need review or LiftOn execution health is unknown. |
+| `validation-failed` | Structural errors must be resolved before downstream use. Evidence is retained. |
+| `transfer-degraded` | LiftOn reported partial/failed execution or recorded failures. Results are partial, even if structurally valid. Simultaneous structural errors remain visible. |
+| `assessment-incomplete` | An explicit refresh did not finish. Derived assessment files may be stale or mixed; retry before interpreting protein groups. |
+
+## Refresh an existing assessment
+
+On Run Details, press `r`, inspect the exact command, and explicitly start the refresh. Opening a run never starts it. A dry-run gate permits only assessment, provenance, and citation jobs. Configuration is checked by the application; retained upstream artifacts must match their recorded checksums and configuration. Missing or incompatible evidence is refused rather than triggering resolution, transfer, validation, or extraction.
+
+Direct execution uses the same restricted workflow and unmodified application-saved configuration:
+
+```bash
+snakemake provenance/assessment-refresh.json \
+  --snakefile <package>/workflows/annotation-transfer/assessment.smk \
+  --directory <run-dir> --configfile <run-dir>/config.yaml \
+  --cores <n> --use-conda --rerun-incomplete --keep-incomplete \
+  --forcerun begin_assessment_refresh summarize_annotation_transfer
+```
+
+Refresh writes sequence-backed assessment, provenance, and citation records while preserving upstream bytes and timestamps. Previous derived reports and logs are retained under `logs/assessment-refresh/`. Completion records source/output checksums and assessment implementation checksums in `provenance/assessment-refresh.json`. The pending guard remains after failure or cancellation, and protein groups stay unavailable until an explicit retry completes. Retry verifies retained evidence again; it does not repair or rerun LiftOn. This may improve the assessment of an NCBI-derived annotation too, without improving the annotation itself.
 
 ## Transfer
 
@@ -90,13 +108,14 @@ Run Details retains the saved status. A successful Snakemake process can still p
 
 The summary step rates every coding gene's protein and lists the genes that need a closer look; the workflow's [README](README.md) explains why and how. The tab shows the rating's counts and all rated reference coding genes, including unchanged and untransferred genes, with review-reason filters; a warning replaces the list when the per-feature table is missing or cannot be read.
 
-The summary at the top splits the rated genes into three groups, which add up to all of them:
+Assessments split rated genes into four disjoint groups, in the precedence order below. They add up to all rated genes; independent review reasons remain visible even when equality is unverified. Older assessments missing the required evidence are rejected rather than reinterpreted; refresh them explicitly from retained evidence.
 
 | Item | Meaning |
 |---|---|
-| Exact match | Not listed for review, and the predicted protein is identical to the reference: category *unchanged*. Synonymous changes in the DNA can remain. |
-| Near match | Not listed for review, but the protein changed (substitutions or an in-frame indel) while its identity stays at or above the minimum protein identity, shown in the label. |
-| Needs review | Listed for review with at least one reason; the list below shows them. |
+| Needs review | At least one review reason, regardless of equality/completeness. Equality never clears a reason. |
+| Unverified | No review reason, but a coding transcript, export, supported translation, or unambiguous correspondence is missing. This is not a biological disruption. |
+| Exact match | No review reason, and every reference coding transcript has an identical supported primary-copy protein; no unmatched additional transcripts. Stop symbols are significant. |
+| Near match | Supported exports differ, without a review reason; LiftOn's identity is at or above the configured threshold. |
 
 Each count is followed by its share of the rated genes.
 
@@ -118,7 +137,7 @@ The list puts the genes most likely to carry a real change first: those that are
 | disrupted | A frameshift, a premature stop codon, a missing stop codon, or a lost start changes the protein's end or reading frame. |
 | in-frame indel | Amino acids were inserted or deleted without shifting the reading frame. |
 | substitutions | The protein differs by amino-acid substitutions only. |
-| unchanged | The predicted protein is identical to the reference. |
+| unchanged | LiftOn reports no protein change. Inspect exported equality separately; these can disagree. |
 
 When a gene has several transcripts, the most severe category among them counts, and its protein identity is the lowest among them.
 
@@ -130,6 +149,8 @@ When a gene has several transcripts, the most severe category among them counts,
 | disrupted | A frameshift, premature stop, missing stop, or lost start. | Whether the break is real or lies on an unresolved base; a real one can make the gene a pseudogene in this strain. |
 | below threshold | The protein identity lies below the minimum protein identity. | Whether the gene sits among related genes, so the copy may sit at the wrong member of its family. |
 | unresolved bases | The coding sequence contains bases that are not A, C, G, or T. | Whether an unresolved base explains the change; resolving the target first, for example with deeper sequencing, gives a cleaner rating. |
+
+Sequence disagreement means LiftOn reported an unchanged protein but a supported exported protein differs. Inspect the literal sequences and CDS boundaries; do not strip stops or interpret this discrepancy as a confirmed biological mutation. Gene facts retain LiftOn's original identity, category, and mutation classes beside the equality evidence. The unverified filter shows genes in the unverified group; it does not hide independent review reasons.
 
 The *Proteins genome review* section below explains how to check each reason in the browser.
 
@@ -214,7 +235,7 @@ Validation follows Proteins in the tab bar. It shows structural status and count
 |---|---|
 | Status | Result of the structural check of the transferred GFF3: passed or failed. It checks the GFF3 version header, coordinates, strand, CDS phase, identifiers, and parent relationships, not biological correctness. A failed check is a scientific result that is kept for review, not a failed workflow execution. |
 | Errors | Structural problems in the transferred GFF3 that make it unsafe for downstream use. Any error sets the run status to `validation-failed`. The validation report lists each error. |
-| Warnings | Structural findings in the transferred GFF3 that should be reviewed but do not block downstream use. Warnings without errors set the run status to `completed-with-warnings`. |
+| Warnings | Structural findings in the transferred GFF3 that should be reviewed but do not block downstream use. Warnings without errors ordinarily set `completed-with-warnings`; degraded execution takes precedence and remains separately visible. |
 
 ### Common warnings and their causes
 

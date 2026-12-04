@@ -63,6 +63,8 @@ import {browserUnavailableShortcut, browserViewShortcut, genoPilotSummary, runVi
 import {documentView} from '../../browser/documents.js';
 import {useTransferGenomeViews} from './transfer-genome-views.js';
 import {useDerivedRewrites} from './derived-rewrites.js';
+import {AssessmentRefreshScreen, type AssessmentRefresh} from './assessment-refresh.js';
+import {supportsAssessmentRefresh} from '../../workflows/annotation-transfer/assessment-refresh.js';
 import {Gff3ReplaceScreen} from '../gff3-replace-screen/screen.js';
 import {useProteinReview} from './protein-review.js';
 import {GeneDetailsScreen} from './gene-details.js';
@@ -128,7 +130,12 @@ async function loadResultHelp(workflowId: string): ReturnType<DocumentsLoader> {
   return [...workflowResults, ...general];
 }
 
-type ScreenMode = {kind: 'results'} | {kind: 'review'} | {kind: 'rerun'; iteration: number};
+type ScreenMode = {
+  kind: 'results' | 'review' | 'assessment-refresh';
+} | {
+  kind: 'rerun';
+  iteration: number;
+};
 
 /** Generic run-result shell. Workflow-specific interpretation is delegated explicitly. */
 export function RunResultsScreen({
@@ -142,6 +149,7 @@ export function RunResultsScreen({
   runMetadata,
   formatDateTime = formatLocalDateTime,
   cohortRerun,
+  assessmentRefresh,
   readSites = readCohortSites,
   readReviewGenes = defaultReadReviewGenes,
   loadHelp = () => loadResultHelp(manifest.id),
@@ -157,6 +165,7 @@ export function RunResultsScreen({
   runMetadata?: ExistingRunMetadata;
   formatDateTime?: (value: string) => string;
   cohortRerun?: CohortRerun;
+  assessmentRefresh?: AssessmentRefresh;
   readSites?: typeof readCohortSites;
   /** Reads the genes the annotation transfer listed for review. */
   readReviewGenes?: typeof defaultReadReviewGenes;
@@ -440,6 +449,12 @@ export function RunResultsScreen({
     if (!transferViews.choosing && derived.handleInput(input, key)) {
       return;
     }
+    if (input === 'r' && supportsAssessmentRefresh(manifest) && (!annotationTransfer || annotationTab === 'run')) {
+      setMode({
+        kind: 'assessment-refresh',
+      });
+      return;
+    }
     if (input === 'v' && citationTab) {
       openCitation();
       return;
@@ -632,6 +647,58 @@ export function RunResultsScreen({
       />
     );
   }
+  if (mode.kind === 'assessment-refresh' && supportsAssessmentRefresh(manifest)) {
+    const refreshFinished = async (): Promise<void> => {
+      let reloaded: LoadedWorkflowResult;
+      try {
+        reloaded = await loadWorkflowResult(runDirectory, manifest);
+      } catch {
+        reloaded = {
+          kind: 'incompatible',
+          error: {
+            kind: 'invalid-summary',
+            message: 'Refreshed assessment cannot be read.',
+          },
+        };
+      }
+      if (reloaded.kind === 'incompatible' && isAnnotationTransferResult(loaded)) {
+        const explanation = 'Assessment cannot be verified after refresh. Retry from Run Details; retained evidence and logs remain available.';
+        setLoaded({
+          ...loaded,
+          result: {
+            ...loaded.result,
+            status: 'assessment-incomplete',
+            statusExplanation: explanation,
+          },
+          shell: {
+            ...loaded.shell,
+            runStatus: 'assessment-incomplete',
+            status: {
+              variant: 'error',
+              explanation,
+            },
+          },
+        });
+      } else {
+        setLoaded(reloaded);
+      }
+      setCitation(undefined);
+      void readCitation(runDirectory).then(value => setCitation(value ?? null), () => setCitation(null));
+      setMode({
+        kind: 'results',
+      });
+      setScrollOffsets({
+        results: 0,
+      });
+    };
+    return <AssessmentRefreshScreen
+      runDirectory={runDirectory}
+      manifest={manifest}
+      operations={assessmentRefresh}
+      onBack={() => void refreshFinished()}
+      inputActive={inputActive}
+    />;
+  }
   if (mode.kind === 'review' && consensus && cohortRerun && isReferenceConsensusResult(loaded)) {
     const save = cohortRerun.saveDecision ?? saveNextCohortDecision;
     return (
@@ -732,6 +799,7 @@ export function RunResultsScreen({
     annotationTransfer && annotationTab === 'overview' && '↑/↓ — Select',
     annotationTransfer && annotationTab === 'overview' && 'Enter — Open details',
     ...proteinReview.shortcuts,
+    supportsAssessmentRefresh(manifest) && (!annotationTransfer || annotationTab === 'run') && 'r — Refresh assessment',
     scrolls && 'PageUp/PageDown (or fn + ↑/↓) — Page',
     isolateList && 'Enter — Isolate details',
     siteList && 'f — Filter',

@@ -34,7 +34,7 @@ For every transferred transcript LiftOn compares the target's sequence and prote
 
 ### Rating the transferred proteins
 
-A transfer only moves coordinates. Comparing proteins tells whether a copied gene model still describes an intact protein in the target, which DNA identity cannot: many synonymous changes leave the protein unchanged, while a single inserted base can shift its reading frame. The summary step therefore rates every coding gene from what LiftOn recorded, without running another tool. It rates the gene's primary target copy, or the gene itself when LiftOn could not place it, and takes the gene's most changed transcript.
+A transfer only moves coordinates. Comparing proteins tells whether a copied gene model still describes an intact protein in the target, which DNA identity cannot: many synonymous changes leave the protein unchanged, while a single inserted base can shift its reading frame. The summary step preserves LiftOn's ratings and independently checks literal equality of the existing gffread protein exports; it runs no additional alignments. It rates the gene's primary target copy, or the gene itself when LiftOn could not place it, and takes the gene's most changed transcript.
 
 A coding reference feature is one LiftOn categorizes as `coding`, or one explicitly typed `protein_coding_gene` in the reference GFF3. LiftOn can label the latter `other`; that reported category stays unchanged in the transfer table, but does not suppress its protein rating. Other non-coding and pseudogene features are not rated unless LiftOn categorizes them as coding.
 
@@ -47,7 +47,7 @@ Each rated gene gets one **protein category**, the most severe that applies:
 | disrupted | A frameshift, a premature stop codon, a missing stop codon, or a lost start (`frameshift`, `stop_codon_gain`, `stop_missing`, `start_lost`). |
 | in-frame indel | An insertion or deletion that keeps the reading frame (`inframe_insertion`, `inframe_deletion`). |
 | substitutions | Amino-acid substitutions only (`nonsynonymous`). |
-| unchanged | The same protein (`synonymous`, `identical`, or no mutation class: LiftOn writes none for an identical transcript). |
+| unchanged | LiftOn reports no protein change (`synonymous`, `identical`, or no mutation class). This label alone does not establish exported protein equality. |
 
 The categories come from the mutation classes rather than from identity, because a frameshift near the end of a protein still leaves a high identity. A gene is **listed for review** with one or more reasons:
 
@@ -57,10 +57,15 @@ The categories come from the mutation classes rather than from identity, because
 | disrupted | The category is disrupted. |
 | below threshold | The protein identity lies below the minimum protein identity. |
 | unresolved bases | The gene's coding sequence contains target bases that are not A, C, G, or T. |
+| sequence disagreement | LiftOn reports an unchanged protein, but a supported exported primary-copy protein differs. |
 
 An **unresolved base** is an `N`, written where the target's sequence is unknown, or another IUPAC code, written where it is ambiguous, such as `R` for A or G. A codon containing one cannot be translated, so the protein looks changed, or its frame broken, without any real change in the target: such a finding may be an artifact of the data rather than biology. The input check counts the target's unresolved bases before LiftOn runs and warns about them, and the summary step counts them per gene and writes their intervals as a BED file.
 
 LiftOn's transcript status, which says whether LiftOn kept the Liftoff model, chained it with miniprot, or replaced it, is recorded for every rated gene but is not a review reason: LiftOn rebuilds a model to obtain a protein closer to the reference, and most rebuilt genes end up with an almost identical protein.
+
+Protein groups are disjoint, in this order: existing review reasons (including sequence disagreement), unverified sequence evidence, exact equality, then near matches. Exact equality requires supported matching primary-copy proteins for every reference coding transcript, with no unmatched additional transcripts; stop symbols remain significant. Missing exports, ambiguous correspondence, and unsupported translations are unverified, not biological disruptions. Equality never clears a review reason. Older assessments without sequence-backed groups require an explicit refresh; opening a run never migrates them.
+
+LiftOn execution health is read separately from its structured manifest. Internal pipeline failures or partial execution make the transfer degraded even when its GFF3 is structurally valid. Unknown health never establishes success. Partial reports remain available; GenoPilot does not repair LiftOn's models or infer provider compatibility from structural input validity.
 
 The rating ranks genes for a closer look; it does not predict their effect. Identity is not function: a single substitution in an active site can matter more than many conservative ones, and "changed" means different from the reference, not wrong.
 
@@ -71,7 +76,7 @@ The rating ranks genes for a closer look; it does not predict their effect. Iden
 3. **Map reference annotations**: LiftOn maps the reference gene models onto the target. Its raw GFF3 and its complete output directory are kept unmodified.
 4. **Check transferred gene models**: check the structure of LiftOn's GFF3: the version header, coordinates, strand, CDS phase, identifiers, and parent relationships. A failed check is kept as a scientific result for review, not treated as a failed run.
 5. **Extract DNA and proteins**: gffread [9] exports reference and target transcript, CDS, and protein FASTAs and coding-status attributes without filtering or correcting models. No pairwise alignments run here. Structurally invalid target annotations skip extraction with an explicit reason.
-6. **Assess transferred genes**: the per-feature transfer table with the protein rating, the metrics, the target's unresolved bases, and the completion summary with the run status. LiftOn may emit a reference `protein_coding_gene` as `gene`; copies are matched by reference ID and copy number, while reported feature types remain the reference types.
+6. **Assess transferred genes**: the per-feature transfer table with LiftOn's rating, exported protein equality and its evidence, the metrics, the target's unresolved bases, and a completion summary separating execution health from structural validation. LiftOn may emit a reference `protein_coding_gene` as `gene`; copies are matched by reference ID and copy number, while reported feature types remain the reference types.
 7. **Save reproducibility records**: the run's artifact index and provenance record.
 8. **Prepare citation files**: how to cite the run, from its provenance: the tools that ran with their versions and references, a draft methods paragraph, and BibTeX and RIS.
 
@@ -113,6 +118,8 @@ Paths are inside the run directory.
 | `provenance/run.json` | the GenoPilot version and build that saved the configuration, the effective configuration, commands, tool versions, resources, and input checksums |
 | `citation/` | how to cite the run: `CITATION.md` with the GenoPilot version, the tools that ran with their versions and references, a draft methods paragraph built from the configuration, and the references as BibTeX and RIS, also as `references.bib` and `references.ris` |
 | `logs/` | the log and benchmark of every step |
+
+Existing runs can explicitly refresh assessment from Run Details without repeating transfer or extraction. See [assessment refresh](results.md#refresh-an-existing-assessment) for the retained-evidence requirements and direct Snakemake command.
 
 ## Disk space
 

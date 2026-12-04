@@ -65,6 +65,8 @@ SHARED_SCRIPTS_DIR_SH = shlex.quote(str(SHARED_DIR / "scripts"))
 # interpreter, so they never depend on whichever python3 the host has, or lacks, on PATH.
 PYTHON_SH = shlex.quote(sys.executable)
 
+ASSESSMENT_REFRESH_INPUT = []
+
 # The steps, in the order they run; see the list at the top of this file.
 include: str(RULES_DIR / "resolve_inputs.smk")
 include: str(RULES_DIR / "validate_inputs.smk")

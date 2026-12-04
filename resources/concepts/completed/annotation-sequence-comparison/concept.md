@@ -2,7 +2,7 @@
 
 ## Ownership
 
-Extends the [annotation-transfer workflow](../annotation-transfer-workflow/concept.md) and [results](../annotation-transfer-results/concept.md). Snakemake prepares evidence; the Ink results screen reads it. No browser work. Breaking alpha workflow changes are allowed in place; keep workflow version 1. No migration or compatibility adapters are required for older results.
+Extends the [annotation-transfer workflow](../annotation-transfer-workflow/concept.md) and [results](../annotation-transfer-results/concept.md). Snakemake prepares evidence; the Ink results screen reads it. No browser work. Workflow identity and sequence-evidence schema remain unchanged. The [result contract](../annotation-transfer-results/concept.md#persisted-result-contracts) extends literal protein assessment in place without a schema bump; older assessments require explicit refresh rather than reinterpretation.
 
 ## Scientific contract
 

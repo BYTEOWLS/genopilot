@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {mkdir, mkdtemp, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, readFile, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
@@ -47,9 +47,20 @@ const proteins = {
   minimum_protein_identity_percent: 99,
   rated_genes: 2,
   genes_by_category: {unmapped: 1, lost: 0, disrupted: 1, inframe_indel: 0, substitutions: 0, unchanged: 0},
-  genes_by_review_reason: {unmapped_or_lost: 1, disrupted: 1, below_threshold: 1, unresolved_bases: 0},
+  genes_by_review_reason: {
+    unmapped_or_lost: 1,
+    disrupted: 1,
+    below_threshold: 1,
+    unresolved_bases: 0,
+    sequence_disagreement: 0,
+  },
   genes_listed_for_review: 2,
-  genes_by_match: {exact_match: 0, near_match: 0, needs_review: 2},
+  genes_by_match: {
+    exact_match: 0,
+    near_match: 0,
+    needs_review: 2,
+    unverified: 0,
+  },
   unresolved_target_bases: {n: 5, other: 2},
   source: 'results/feature-transfer.tsv',
   unresolved_intervals: 'results/target-unresolved.bed',
@@ -94,6 +105,11 @@ function validSummary(): Record<string, unknown> {
     run: {id: 'test-run', created_at: '2026-09-05T20:00:00.000Z', effective_cpus: 4},
     status: 'completed-with-warnings',
     status_explanation: 'Completed; review warnings.',
+    execution_health: {
+      status: 'healthy',
+      pipeline_failures: 0,
+      explanation: 'Synthetic successful execution.',
+    },
     metrics: {schema_version: 1, path: 'results/metrics.json', payload: metrics},
     generated_reports: structuredClone(reports),
     source_evidence: Object.fromEntries(Object.entries(evidencePaths).map(([key, path]) => [key, {path, available: true}])),
@@ -393,7 +409,12 @@ test('reads the protein rating and the unresolved-bases report', async () => {
   assert.equal(loaded.result.proteins?.genesByCategory.disrupted, 1);
   assert.equal(loaded.result.proteins?.genesByReviewReason.below_threshold, 1);
   assert.deepEqual(loaded.result.proteins?.unresolvedTargetBases, {n: 5, other: 2});
-  assert.deepEqual(loaded.result.proteins?.genesByMatch, {exactMatch: 0, nearMatch: 0, needsReview: 2});
+  assert.deepEqual(loaded.result.proteins?.genesByMatch, {
+    exactMatch: 0,
+    nearMatch: 0,
+    needsReview: 2,
+    unverified: 0,
+  });
   assert.equal(loaded.result.reports.target_unresolved_bed?.path, 'results/target-unresolved.bed');
 
   for (const missing of ['proteins', 'report']) {
@@ -405,6 +426,87 @@ test('reads the protein rating and the unresolved-bases report', async () => {
     }
     assert.equal((await loadWorkflowResult(await prepareRun(summary), manifest())).kind, 'incompatible', `requires the ${missing}`);
   }
+});
+
+test('surfaces observed manifest failures through the shared shell without rewriting results', async () => {
+  const directory = await prepareRun();
+  const path = join(directory, evidencePaths.run_manifest);
+  await mkdir(join(path, '..'), {
+    recursive: true,
+  });
+  await writeFile(path, JSON.stringify({
+    schema_version: 2,
+    run: {
+      status: 'partial_success',
+    },
+    counts: {
+      pipeline_failures: 3,
+    },
+    failures: [{}, {}, {}],
+  }));
+  const before = await readFile(join(directory, 'results/summary.json'), 'utf8');
+  const loaded = await loadWorkflowResult(directory, manifest());
+  assert.ok(isAnnotationTransferResult(loaded));
+  assert.equal(loaded.result.status, 'transfer-degraded');
+  assert.equal(loaded.result.executionHealth?.pipelineFailures, 3);
+  assert.equal(loaded.shell.runStatus, 'transfer-degraded');
+  assert.equal(loaded.shell.status.variant, 'error');
+  assert.equal(await readFile(join(directory, 'results/summary.json'), 'utf8'), before);
+});
+
+test('loads the equality assessment in schema 1 and retains simultaneous structural failure', async () => {
+  const summary = validSummary();
+  summary.status = 'transfer-degraded';
+  summary.execution_health = {
+    status: 'degraded',
+    pipeline_failures: 3,
+    explanation: 'Synthetic partial execution.',
+  };
+  const metrics = summary.metrics as Record<string, unknown>;
+  const payload = metrics.payload as Record<string, unknown>;
+  payload.validation = {
+    status: 'failed',
+    errors: 1,
+    warnings: 0,
+    source: reports.validation,
+    explanation: 'Synthetic structural failure.',
+  };
+  const directory = await prepareRun(summary);
+  const loaded = await loadWorkflowResult(directory, manifest());
+  assert.ok(isAnnotationTransferResult(loaded));
+  assert.equal(loaded.result.status, 'transfer-degraded');
+  assert.equal(loaded.result.validation.status, 'failed');
+  assert.equal(JSON.parse(await readFile(join(directory, 'results/summary.json'), 'utf8')).schema_version, 1);
+  assert.equal(loaded.result.proteins.genesByMatch.unverified, 0);
+});
+
+test('rejects older assessment shapes without reinterpreting or rewriting them', async () => {
+  for (const missing of ['execution_health', 'sequence_disagreement', 'unverified']) {
+    const summary = validSummary();
+    const payload = (summary.metrics as Record<string, unknown>).payload as Record<string, unknown>;
+    const proteins = payload.proteins as Record<string, unknown>;
+    if (missing === 'execution_health') {
+      delete summary.execution_health;
+    } else {
+      const field = missing === 'sequence_disagreement' ? 'genes_by_review_reason' : 'genes_by_match';
+      delete (proteins[field] as Record<string, unknown>)[missing];
+    }
+    const directory = await prepareRun(summary);
+    const path = join(directory, 'results/summary.json');
+    const before = await readFile(path, 'utf8');
+    assert.equal((await loadWorkflowResult(directory, manifest())).kind, 'incompatible');
+    assert.equal(await readFile(path, 'utf8'), before);
+  }
+});
+
+test('marks interrupted refreshes as incomplete instead of trusting a stale saved summary', async () => {
+  const directory = await prepareRun();
+  await writeFile(join(directory, 'results/.assessment-refresh.pending'), '{}');
+  const loaded = await loadWorkflowResult(directory, manifest());
+  assert.ok(isAnnotationTransferResult(loaded));
+  assert.equal(loaded.result.status, 'assessment-incomplete');
+  assert.equal(loaded.shell.runStatus, 'assessment-incomplete');
+  assert.equal(loaded.shell.status.variant, 'error');
 });
 
 test('rejects a protein rating whose counts disagree or lack a category', async () => {

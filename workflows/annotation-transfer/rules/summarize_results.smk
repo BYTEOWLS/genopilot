@@ -30,6 +30,8 @@ import shlex
 
 def _summarize_results_args(wildcards):
     args = [
+        "--sequences",
+        "results/sequences",
         "--reference-gff3",
         "resolved/reference.gff3",
         "--raw-gff3",
@@ -72,6 +74,7 @@ rule summarize_annotation_transfer:
         validation="results/validation.json",
         diagnostics="results/annotation/lifton_output",
         sequences="results/sequences",
+        refresh=ASSESSMENT_REFRESH_INPUT,
     output:
         details="results/feature-transfer.tsv",
         metrics="results/metrics.json",

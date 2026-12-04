@@ -83,6 +83,14 @@ export function AnnotationTransferOverview({result, configuration, outcome, visi
       },
     })),
     {
+      label: 'Unverified protein evidence',
+      count: proteins.genesByMatch.unverified,
+      destination: {
+        tab: 'proteins',
+        filter: 'unverified',
+      },
+    },
+    {
       label: 'Structural errors and warnings',
       count: validation.errors + validation.warnings,
       destination: {
@@ -123,6 +131,11 @@ export function AnnotationTransferOverview({result, configuration, outcome, visi
             />
           </Box>
           {outcome}
+          {result.executionHealth ? (
+            <Text color={result.executionHealth.status === 'degraded' ? 'red' : result.executionHealth.status === 'unknown' ? 'yellow' : undefined}>
+              {result.executionHealth.explanation}
+            </Text>
+          ) : null}
           {validation.status === 'failed' ? <Text color="red">Do not use the annotation downstream until structural errors are resolved.</Text> : null}
         </Section>
         <Section title="Transfer outcome">
@@ -132,7 +145,9 @@ export function AnnotationTransferOverview({result, configuration, outcome, visi
         </Section>
         <Section title="Protein outcome">
           <Box marginTop={1} flexDirection="column">
-            <ProteinSummary proteins={proteins} />
+            {result.status === 'assessment-incomplete'
+              ? <Text color="red">Assessment refresh incomplete; protein groups are unavailable until an explicit retry finishes.</Text>
+              : <ProteinSummary proteins={proteins} />}
           </Box>
           <Text>{String(proteins.ratedGenes)} reference coding genes assessed · primary copies only; additional copies are not rated.</Text>
           <Text>Predicted protein similarity is not biological validation. Needs review means automatically flagged, not human review progress.</Text>

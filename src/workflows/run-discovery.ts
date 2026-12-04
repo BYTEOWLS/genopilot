@@ -21,6 +21,8 @@ export type ExistingRunStatus =
   | 'completed'
   | 'completed-with-warnings'
   | 'validation-failed'
+  | 'transfer-degraded'
+  | 'assessment-incomplete'
   | 'incomplete'
   | 'corrupt'
   | 'incompatible';

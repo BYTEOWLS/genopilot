@@ -279,7 +279,31 @@ export function AnnotationTransferResults({
       ) : null}
       {tab === 'files' ? filesFooter : null}
       {tab === 'proteins' ? proteins : null}
-      {tab === 'run' ? runDetails : null}
+      {tab === 'run' ? (
+        <>
+          {result.executionHealth ? (
+            <SectionList title="Transfer execution health" items={[
+              {
+                id: 'execution_health.status',
+                label: 'Status',
+                value: result.executionHealth.status,
+                color: result.executionHealth.status === 'degraded' ? 'red' : undefined,
+              },
+              {
+                id: 'execution_health.explanation',
+                label: 'Evidence',
+                value: result.executionHealth.explanation,
+              },
+              {
+                id: 'execution_health.manifest',
+                label: 'Failure records',
+                value: result.evidence.run_manifest?.path ?? 'unavailable',
+              },
+            ]} marginTop={0} />
+          ) : null}
+          {runDetails}
+        </>
+      ) : null}
       {tab === 'citation' ? citation : null}
     </Box>
   );

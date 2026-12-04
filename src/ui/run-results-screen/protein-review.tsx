@@ -22,6 +22,7 @@ import {mutedColor} from '../theme.js';
 
 const filterLabels: Record<ProteinFilter, string> = {
   all: 'all coding genes',
+  unverified: 'unverified proteins',
   ...reasonLabels,
 };
 
@@ -36,19 +37,20 @@ type Key = {upArrow: boolean; downArrow: boolean; pageUp: boolean; pageDown: boo
 const columns = ['Reference gene', 'Target position', 'Category', 'Identity', 'Reasons'];
 
 /**
- * Lines of the Proteins tab above its gene table: the summary table (header, rule, three rows), a
+ * Lines of the Proteins tab above its gene table: the summary table (header, rule, four rows), a
  * margin, the counts, and the filter line and the table, each with its margin.
  */
-const headerLines = 10;
+const headerLines = 11;
 
-/** The rated genes in three disjoint groups that add up to all of them: group, genes, share, meaning. */
+/** The rated genes in four disjoint groups: group, genes, share, meaning. */
 function summaryTableRows(proteins: NonNullable<AnnotationTransferResult['proteins']>): string[][] {
   const share = (count: number): string => proteins.ratedGenes === 0 ? '—' : `${(count / proteins.ratedGenes * 100).toFixed(1)}%`;
-  const {exactMatch, nearMatch, needsReview} = proteins.genesByMatch;
+  const {exactMatch, nearMatch, needsReview, unverified} = proteins.genesByMatch;
   return [
-    ['Exact match', exactMatch.toLocaleString('en-US'), share(exactMatch), 'protein identical to the reference'],
-    [`Near match (≥ ${String(proteins.minimumProteinIdentityPercent)}%)`, nearMatch.toLocaleString('en-US'), share(nearMatch), 'changed protein, not listed for review'],
+    ['Exact match', exactMatch.toLocaleString('en-US'), share(exactMatch), 'all primary coding proteins literally identical, including stops'],
+    [`Near match (≥ ${String(proteins.minimumProteinIdentityPercent)}%)`, nearMatch.toLocaleString('en-US'), share(nearMatch), 'different exported protein, not listed for review'],
     ['Needs review', needsReview.toLocaleString('en-US'), share(needsReview), 'listed below with their reasons'],
+    ['Unverified', unverified.toLocaleString('en-US'), share(unverified), 'incomplete or unsupported sequence evidence; independent review reasons take precedence'],
   ];
 }
 
@@ -70,17 +72,25 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
   const [filter, setFilter] = useState<ProteinFilter>('all');
   const [index, setIndex] = useState(0);
   const [detail, setDetail] = useState(false);
-  const table = result?.reports.feature_transfer?.available ? result.reports.feature_transfer.absolutePath : undefined;
+  const table = result?.status !== 'assessment-incomplete' && result?.reports.feature_transfer?.available ? result.reports.feature_transfer.absolutePath : undefined;
 
   // The table is read once, when the result is shown, so the genome view's Proteins choice has the list too.
   useEffect(() => {
-    if (!table || genes?.state === 'ready' || genes?.state === 'failed') {
+    if (!table) {
+      setGenes(undefined);
       return;
     }
     const controller = new AbortController();
     setGenes({state: 'loading'});
     readGenes({path: table, signal: controller.signal}).then(
-      value => setGenes({state: 'ready', genes: value}),
+      value => {
+        if (!controller.signal.aborted) {
+          setGenes({
+            state: 'ready',
+            genes: value,
+          });
+        }
+      },
       error => {
         if (!controller.signal.aborted) {
           setGenes({state: 'failed', message: error instanceof Error ? error.message : String(error)});
@@ -91,7 +101,7 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
       controller.abort();
       setGenes(current => current?.state === 'loading' ? undefined : current);
     };
-  }, [table]);
+  }, [table, result?.generatedAt]);
 
   const listed = genes?.state === 'ready' ? filteredGenes(genes.genes, filter) : [];
   const selected = listed[Math.min(index, listed.length - 1)];
@@ -135,6 +145,9 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
       return <></>;
     }
     const proteins = result.proteins;
+    if (result.status === 'assessment-incomplete') {
+      return <Alert variant="error">Assessment refresh is incomplete. Retry it from Run Details before interpreting protein groups.</Alert>;
+    }
     if (!table) {
       return <Alert variant="warning">The per-feature transfer table is missing, so the genes to review cannot be listed.</Alert>;
     }
@@ -145,7 +158,7 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
       return <Alert variant="warning">The genes to review cannot be read: {sanitizeTerminalText(genes.message)}</Alert>;
     }
     const categories = proteinCategories.map(category => `${categoryLabels[category]} ${String(proteins.genesByCategory[category])}`);
-    const counts = proteinFilters.map(item => `${filterLabels[item]} ${String(item === 'all' ? genes.genes.length : proteins.genesByReviewReason[item])}`);
+    const counts = proteinFilters.map(item => `${filterLabels[item]} ${String(item === 'all' ? genes.genes.length : item === 'unverified' ? proteins.genesByMatch.unverified : proteins.genesByReviewReason[item])}`);
     return (
       <Box flexDirection="column">
         <ProteinSummary proteins={proteins} />

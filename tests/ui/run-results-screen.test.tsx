@@ -124,9 +124,20 @@ function compatibleResult(): CompatibleAnnotationTransferResult {
         minimumProteinIdentityPercent: 99,
         ratedGenes: 120,
         genesByCategory: {unmapped: 0, lost: 0, disrupted: 1, inframe_indel: 0, substitutions: 1, unchanged: 118},
-        genesByReviewReason: {unmapped_or_lost: 0, disrupted: 1, below_threshold: 2, unresolved_bases: 0},
+        genesByReviewReason: {
+          unmapped_or_lost: 0,
+          disrupted: 1,
+          below_threshold: 2,
+          unresolved_bases: 0,
+          sequence_disagreement: 0,
+        },
         genesListedForReview: 2,
-        genesByMatch: {exactMatch: 117, nearMatch: 1, needsReview: 2},
+        genesByMatch: {
+          exactMatch: 117,
+          nearMatch: 1,
+          needsReview: 2,
+          unverified: 0,
+        },
         unresolvedTargetBases: {n: 0, other: 0},
       },
       definitions: {
@@ -546,11 +557,60 @@ test('opens the result help documents also for incompatible results', async () =
 const ENTER = '\r';
 
 const reviewGenes: ReviewGene[] = [
-  {referenceId: 'gene-low', featureType: 'gene', reference: {seqid: 'refchr', start: 1, end: 900, strand: '+'}, target: {id: 'gene-low', seqid: 'chr1', start: 10, end: 90, strand: '+'}, transferMethod: 'Liftoff',
-    proteinIdentity: 0.97, mutations: ['nonsynonymous'], category: 'substitutions', liftonStatus: ['Liftoff'], unresolvedBases: 0, reasons: ['below_threshold']},
-  {referenceId: 'gene-frame', featureType: 'gene', reference: {seqid: 'refchr', start: 1, end: 900, strand: '+'}, target: {id: 'gene-frame-target', seqid: 'chr2', start: 100, end: 900, strand: '-'}, transferMethod: 'Liftoff',
-    proteinIdentity: 0.6, mutations: ['frameshift'], category: 'disrupted', liftonStatus: ['LiftOn_chaining_algorithm'], unresolvedBases: 0,
-    reasons: ['disrupted', 'below_threshold']},
+  {
+    referenceId: 'gene-low',
+    featureType: 'gene',
+    reference: {
+      seqid: 'refchr',
+      start: 1,
+      end: 900,
+      strand: '+',
+    },
+    target: {
+      id: 'gene-low',
+      seqid: 'chr1',
+      start: 10,
+      end: 90,
+      strand: '+',
+    },
+    transferMethod: 'Liftoff',
+    proteinIdentity: 0.97,
+    mutations: ['nonsynonymous'],
+    category: 'substitutions',
+    liftonStatus: ['Liftoff'],
+    unresolvedBases: 0,
+    reasons: ['below_threshold'],
+    sequenceEquality: 'different',
+    sequenceEqualityReason: 'Synthetic unequal protein exports.',
+    matchGroup: 'needs_review',
+  },
+  {
+    referenceId: 'gene-frame',
+    featureType: 'gene',
+    reference: {
+      seqid: 'refchr',
+      start: 1,
+      end: 900,
+      strand: '+',
+    },
+    target: {
+      id: 'gene-frame-target',
+      seqid: 'chr2',
+      start: 100,
+      end: 900,
+      strand: '-',
+    },
+    transferMethod: 'Liftoff',
+    proteinIdentity: 0.6,
+    mutations: ['frameshift'],
+    category: 'disrupted',
+    liftonStatus: ['LiftOn_chaining_algorithm'],
+    unresolvedBases: 0,
+    reasons: ['disrupted', 'below_threshold'],
+    sequenceEquality: 'different',
+    sequenceEqualityReason: 'Synthetic unequal protein exports.',
+    matchGroup: 'needs_review',
+  },
 ];
 
 
@@ -639,6 +699,8 @@ test('overview findings open the matching evidence and protein filters', async (
     ['gene-frame', 'gene-low'],
     ['gene-uncertain-sentinel'],
     [],
+    [],
+    [],
   ];
   for (let index = 0; index < expectedGenes.length; index += 1) {
     const loaded = compatibleResult();
@@ -658,7 +720,7 @@ test('overview findings open the matching evidence and protein filters', async (
       await screen.settle();
       if (index === 0) {
         assert.ok(screen.frame().includes('Liftoff: 123, miniprot: 11'));
-      } else if (index === 6) {
+      } else if (index === expectedGenes.length - 1) {
         assert.ok(screen.frame().includes('validation-detail-sentinel'));
       } else {
         for (const gene of genes) {
@@ -723,6 +785,7 @@ test('overview handles an empty coding-gene population without invented percenta
     exactMatch: 0,
     nearMatch: 0,
     needsReview: 0,
+    unverified: 0,
   };
   loaded.result.proteins.genesListedForReview = 0;
   loaded.result.proteins.genesByCategory = {
@@ -738,6 +801,7 @@ test('overview handles an empty coding-gene population without invented percenta
     disrupted: 0,
     below_threshold: 0,
     unresolved_bases: 0,
+    sequence_disagreement: 0,
   };
   const screen = renderScreen(loaded);
   try {

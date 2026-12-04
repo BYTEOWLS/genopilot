@@ -168,7 +168,11 @@ output.write_text(
 manifest_mapped = 99 if mode == "contradictory-evidence" else 2
 (diagnostics / "run_manifest.json").write_text(
     json.dumps({
+        "schema_version": 2,
+        "run": {"status": "success"},
+        "failures": [],
         "counts": {
+            "pipeline_failures": 0,
             "reference_features": 2,
             "mapped_reference_features": manifest_mapped,
             "emitted_feature_copies": 2,

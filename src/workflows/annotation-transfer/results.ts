@@ -6,13 +6,17 @@ import {
 } from './configuration.js';
 import {proteinCategories, reviewReasons, type ProteinCategory, type ReviewReason} from './proteins.js';
 
+import {parsePersistedExecutionHealth, readLiftOnExecutionHealth, type TransferExecutionHealth} from './execution-health.js';
+
 export const ANNOTATION_TRANSFER_SUMMARY_SCHEMA_VERSION = 1 as const;
 export const ANNOTATION_TRANSFER_METRICS_SCHEMA_VERSION = 1 as const;
 
 export type AnnotationTransferStatus =
   | 'completed'
   | 'completed-with-warnings'
-  | 'validation-failed';
+  | 'validation-failed'
+  | 'transfer-degraded'
+  | 'assessment-incomplete';
 
 export type ResultPath = {
   path: string;
@@ -34,6 +38,7 @@ export type AnnotationTransferResult = {
   run: {id: string; createdAt: string; effectiveCpus: number};
   status: AnnotationTransferStatus;
   statusExplanation: string;
+  executionHealth?: TransferExecutionHealth;
   transfer: {
     referenceFeatures: number;
     referenceFeaturesByType: Record<string, number>;
@@ -69,8 +74,13 @@ export type AnnotationTransferResult = {
     genesByCategory: Record<ProteinCategory, number>;
     genesByReviewReason: Record<ReviewReason, number>;
     genesListedForReview: number;
-    /** Disjoint: unchanged and not listed, changed but at or above the threshold, and listed for review. */
-    genesByMatch: {exactMatch: number; nearMatch: number; needsReview: number};
+    /** Disjoint: sequence-equal, different, listed for review, or unverified. */
+    genesByMatch: {
+      exactMatch: number;
+      nearMatch: number;
+      needsReview: number;
+      unverified: number;
+    };
     /** The target's bases that are not A, C, G, or T: `N`, and every other code. */
     unresolvedTargetBases: {n: number; other: number};
   };
@@ -387,7 +397,7 @@ function parseProteins(value: unknown, issues: Issues): AnnotationTransferResult
   const genesByCategory = keyed('genes_by_category', proteinCategories);
   const genesByReviewReason = keyed('genes_by_review_reason', reviewReasons);
   const genesListedForReview = c('genes_listed_for_review');
-  const byMatch = keyed('genes_by_match', ['exact_match', 'near_match', 'needs_review'] as const);
+  const byMatch = keyed('genes_by_match', ['exact_match', 'near_match', 'needs_review', 'unverified'] as const);
   const unresolvedTargetBases = keyed('unresolved_target_bases', ['n', 'other'] as const);
   stringValue(source.source, `${path}.source`, issues);
   stringValue(source.unresolved_intervals, `${path}.unresolved_intervals`, issues);
@@ -402,7 +412,14 @@ function parseProteins(value: unknown, issues: Issues): AnnotationTransferResult
     issues.push({path: `${path}.genes_listed_for_review`, message: 'must not exceed rated_genes'});
   }
   return {minimumProteinIdentityPercent, ratedGenes, genesByCategory, genesByReviewReason, genesListedForReview,
-    genesByMatch: {exactMatch: byMatch.exact_match, nearMatch: byMatch.near_match, needsReview: byMatch.needs_review}, unresolvedTargetBases};
+    genesByMatch: {
+      exactMatch: byMatch.exact_match,
+      nearMatch: byMatch.near_match,
+      needsReview: byMatch.needs_review,
+      unverified: byMatch.unverified,
+    },
+    unresolvedTargetBases,
+  };
 }
 
 /** Collapse line-specific findings once at load time, in first-occurrence order. */
@@ -449,17 +466,26 @@ export async function readAnnotationTransferResult(
   if (!summary) {
     throw new AnnotationTransferResultError(issues);
   }
-  fields(summary, ['schema_version', 'generated_at', 'workflow', 'run', 'status', 'status_explanation', 'metrics', 'generated_reports', 'source_evidence'], '$', issues);
+  fields(summary, ['schema_version', 'generated_at', 'workflow', 'run', 'status', 'status_explanation', 'execution_health', 'metrics', 'generated_reports', 'source_evidence'], '$', issues);
   if (summary.schema_version !== ANNOTATION_TRANSFER_SUMMARY_SCHEMA_VERSION) {
     issues.push({path: '$.schema_version', message: `must equal supported version ${ANNOTATION_TRANSFER_SUMMARY_SCHEMA_VERSION}`});
   }
   workflowIdentity(summary.workflow, '$.workflow', issues);
   const generatedAt = stringValue(summary.generated_at, '$.generated_at', issues);
-  const statusValues: AnnotationTransferStatus[] = ['completed', 'completed-with-warnings', 'validation-failed'];
+  const statusValues: AnnotationTransferStatus[] = ['completed', 'completed-with-warnings', 'validation-failed', 'transfer-degraded'];
   if (!statusValues.includes(summary.status as AnnotationTransferStatus)) {
     issues.push({path: '$.status', message: `must be one of: ${statusValues.join(', ')}`});
   }
   const statusExplanation = stringValue(summary.status_explanation, '$.status_explanation', issues);
+  let persistedHealth: TransferExecutionHealth | undefined;
+  try {
+    persistedHealth = parsePersistedExecutionHealth(summary.execution_health);
+  } catch (error) {
+    issues.push({
+      path: '$.execution_health',
+      message: error instanceof Error ? error.message : String(error),
+    });
+  }
 
   const run = record(summary.run, '$.run', issues);
   let runModel: AnnotationTransferResult['run'] | undefined;
@@ -491,7 +517,7 @@ export async function readAnnotationTransferResult(
     const payload = record(metrics.payload, '$.metrics.payload', issues);
     if (payload) {
       fields(payload, ['schema_version', 'generated_at', 'workflow', 'definitions', 'detail_column_definitions', 'transfer', 'proteins', 'validation'], '$.metrics.payload', issues);
-      if (payload.schema_version !== ANNOTATION_TRANSFER_METRICS_SCHEMA_VERSION) {
+      if (payload.schema_version !== metrics.schema_version || payload.schema_version !== summary.schema_version) {
         issues.push({path: '$.metrics.payload.schema_version', message: `must equal supported version ${ANNOTATION_TRANSFER_METRICS_SCHEMA_VERSION}`});
       }
       workflowIdentity(payload.workflow, '$.metrics.payload.workflow', issues);
@@ -561,9 +587,11 @@ export async function readAnnotationTransferResult(
     if (validation.status === 'passed' && validation.errors !== 0) {
       issues.push({path: '$.metrics.payload.validation.errors', message: 'must be zero when validation passed'});
     }
-    const expectedStatus: AnnotationTransferStatus = validation.status === 'failed'
+    const expectedStatus: AnnotationTransferStatus = persistedHealth?.status === 'degraded'
+      ? 'transfer-degraded'
+      : validation.status === 'failed'
       ? 'validation-failed'
-      : validation.warnings > 0
+      : validation.warnings > 0 || persistedHealth?.status === 'unknown'
         ? 'completed-with-warnings'
         : 'completed';
     if (summary.status !== expectedStatus) {
@@ -578,9 +606,22 @@ export async function readAnnotationTransferResult(
   const checkedReports = Object.fromEntries(await Promise.all(Object.entries(reports).map(async ([key, path]) => [key, await checkPath(path)])));
   Object.assign(validation, await readValidationDetails(checkedReports.validation, validation));
   const checkedEvidence = Object.fromEntries(await Promise.all(Object.entries(evidence).map(async ([key, path]) => [key, await checkPath(path)])));
+  const observedHealth = await readLiftOnExecutionHealth(checkedEvidence.run_manifest?.absolutePath);
+  // Retained summaries cannot conceal observed failures. Missing evidence cannot confirm success.
+  const executionHealth = persistedHealth?.status === 'degraded' ? persistedHealth :
+    observedHealth.status === 'degraded' ? observedHealth :
+    observedHealth.status === 'unknown' ? observedHealth : persistedHealth ?? observedHealth;
+  const pending = await stat(resolve(runDirectory, 'results/.assessment-refresh.pending')).then(() => true, error =>
+    (error as NodeJS.ErrnoException).code !== 'ENOENT');
+  const status = pending ? 'assessment-incomplete' : executionHealth.status === 'degraded' ? 'transfer-degraded' :
+    executionHealth.status === 'unknown' && summary.status === 'completed' ? 'completed-with-warnings' :
+    summary.status as AnnotationTransferStatus;
   return {
-    generatedAt, run: runModel, status: summary.status as AnnotationTransferStatus,
-    statusExplanation, transfer, validation, definitions, proteins,
+    generatedAt, run: runModel, status,
+    statusExplanation: pending ? 'Assessment refresh is incomplete. Saved assessment files may be stale or mixed; retry refresh before interpreting protein groups.' :
+      executionHealth.status === 'healthy' ? statusExplanation :
+      `${executionHealth.explanation}${validation.status === 'failed' ? ' Structural validation also failed.' : ''}`,
+    executionHealth, transfer, validation, definitions, proteins,
     reports: checkedReports, evidence: checkedEvidence,
     metricsPath: await checkPath(metricsPath),
   };

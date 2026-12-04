@@ -11,10 +11,10 @@ import {createInterface} from 'node:readline';
 
 export const proteinCategories = ['unmapped', 'lost', 'disrupted', 'inframe_indel', 'substitutions', 'unchanged'] as const;
 export type ProteinCategory = typeof proteinCategories[number];
-export const reviewReasons = ['unmapped_or_lost', 'disrupted', 'below_threshold', 'unresolved_bases'] as const;
+export const reviewReasons = ['unmapped_or_lost', 'disrupted', 'below_threshold', 'unresolved_bases', 'sequence_disagreement'] as const;
 export type ReviewReason = typeof reviewReasons[number];
-export type ProteinFilter = 'all' | ReviewReason;
-export const proteinFilters: readonly ProteinFilter[] = ['all', ...reviewReasons];
+export type ProteinFilter = 'all' | 'unverified' | ReviewReason;
+export const proteinFilters: readonly ProteinFilter[] = ['all', ...reviewReasons, 'unverified'];
 
 export type ReviewGene = {
   referenceId: string;
@@ -32,12 +32,16 @@ export type ReviewGene = {
   /** Absent for an unmapped gene, which has no target CDS. */
   unresolvedBases?: number;
   reasons: ReviewReason[];
+  sequenceEquality: 'equal' | 'different' | 'unverified';
+  sequenceEqualityReason: string;
+  matchGroup: 'exact_match' | 'near_match' | 'needs_review' | 'unverified';
 };
 
 const columns = [
   'reference_id', 'feature_type', 'reference_seqid', 'reference_start', 'reference_end', 'reference_strand', 'lifton_category', 'status', 'copy_number', 'target_id', 'target_seqid',
   'target_start', 'target_end', 'target_strand', 'transfer_method', 'minimum_dna_identity',
   'minimum_protein_identity', 'mutations', 'protein_category', 'lifton_status', 'unresolved_bases', 'review_reasons',
+  'protein_equality', 'protein_equality_reason', 'protein_match_group',
 ] as const;
 type Column = typeof columns[number];
 
@@ -83,7 +87,14 @@ function gene(row: Record<Column, string>, path: string, line: number): ReviewGe
       fail('minimum_protein_identity must be a fraction from 0 to 1');
     }
   }
+  if (!['equal', 'different', 'unverified'].includes(row.protein_equality) ||
+      !row.protein_equality_reason || !['exact_match', 'near_match', 'needs_review', 'unverified'].includes(row.protein_match_group)) {
+    fail('invalid sequence-equality assessment');
+  }
   return {
+    sequenceEquality: row.protein_equality as ReviewGene['sequenceEquality'],
+    sequenceEqualityReason: row.protein_equality_reason,
+    matchGroup: row.protein_match_group as ReviewGene['matchGroup'],
     referenceId: row.reference_id,
     featureType: row.feature_type,
     reference: {seqid: row.reference_seqid, start: integer(row.reference_start, 'reference_start'),
@@ -143,7 +154,8 @@ export function reviewOrder(genes: readonly ReviewGene[]): ReviewGene[] {
 }
 
 export function filteredGenes(genes: readonly ReviewGene[], filter: ProteinFilter): ReviewGene[] {
-  return reviewOrder(filter === 'all' ? genes : genes.filter(gene => gene.reasons.includes(filter)));
+  return reviewOrder(filter === 'all' ? genes : genes.filter(gene => filter === 'unverified'
+    ? gene.matchGroup === 'unverified' : gene.reasons.includes(filter)));
 }
 
 export const categoryLabels: Record<ProteinCategory, string> = {
@@ -160,6 +172,7 @@ export const reasonLabels: Record<ReviewReason, string> = {
   disrupted: 'disrupted',
   below_threshold: 'below threshold',
   unresolved_bases: 'unresolved bases',
+  sequence_disagreement: 'sequence disagreement',
 };
 
 function position(span: {seqid: string; start: number; end: number; strand: string}): string {
@@ -182,7 +195,17 @@ export function geneFacts(gene: ReviewGene): {id: string; label: string; value: 
     {id: 'protein.target_id', label: 'Target gene', value: gene.target?.id ?? 'not transferred'},
     {id: 'protein.target_locus', label: 'Target position', value: geneLocus(gene)},
     {id: 'protein.reasons', label: 'Review reasons', value: gene.reasons.map(reason => reasonLabels[reason]).join(', ')},
-    {id: 'protein.category', label: 'Protein category', value: categoryLabels[gene.category]},
+    {
+      id: 'protein.sequence_equality',
+      label: 'Exported protein equality',
+      value: gene.sequenceEquality,
+    },
+    {
+      id: 'protein.sequence_equality_reason',
+      label: 'Equality evidence',
+      value: gene.sequenceEqualityReason,
+    },
+    {id: 'protein.category', label: 'LiftOn protein category', value: categoryLabels[gene.category]},
     {id: 'protein.identity', label: 'Protein identity (lowest transcript)', value: identityText(gene)},
     {id: 'protein.mutations', label: 'Mutation classes', value: gene.mutations.join(', ') || '—'},
     {id: 'protein.lifton_status', label: 'LiftOn status', value: gene.liftonStatus.join(', ') || '—'},

@@ -109,6 +109,9 @@ const reviewGene: ReviewGene = {
   liftonStatus: ['status-marker'],
   unresolvedBases: 0,
   reasons: ['disrupted'],
+  sequenceEquality: 'different',
+  sequenceEqualityReason: 'Synthetic unequal protein exports.',
+  matchGroup: 'needs_review',
 };
 const help = async () => [
   {

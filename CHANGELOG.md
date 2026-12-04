@@ -17,6 +17,10 @@ All notable changes are documented here. Versions follow Semantic Versioning and
 
 ### Annotation-transfer results
 
+- Surface degraded LiftOn execution separately from structural validation, including failures in retained evidence.
+- Verify exact protein matches against retained sequence exports; flag sequence disagreements and show incomplete evidence as unverified. Older assessments require explicit refresh; the alpha result contract changes in place without a schema bump.
+- Add explicit assessment-only refresh from Run Details, with restricted Snakemake execution, retained-evidence checks, preserved previous reports, and interruption-safe retry.
+
 - Overview shows reference/target inputs in a source/name table, transfer coverage, protein outcomes, and routes into evidence and filtered coding-gene lists, without duplicate completion/structural-status messages. Tables have clearer spacing and wider finding labels. Validation follows Proteins.
 
 - All run-result tabs now use the same gap below navigation, whether they start with a heading, table, alert, or citation text.

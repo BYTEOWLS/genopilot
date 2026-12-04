@@ -25,6 +25,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shared" / "scripts
 
 from provenance import utc_now_iso, write_json  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from execution_health import execution_health  # noqa: E402
+from protein_assessment import ProteinEvidence  # noqa: E402
+
 METRICS_SCHEMA_VERSION = 1
 SUMMARY_SCHEMA_VERSION = 1
 DETAIL_COLUMNS = (
@@ -50,6 +54,9 @@ DETAIL_COLUMNS = (
     "lifton_status",
     "unresolved_bases",
     "review_reasons",
+    "protein_equality",
+    "protein_equality_reason",
+    "protein_match_group",
 )
 
 # LiftOn mutation classes that describe no protein-level change.
@@ -66,7 +73,7 @@ CATEGORY_CLASSES = (
 )
 PROTEIN_CATEGORIES = ("unmapped", *(category for category, _classes in CATEGORY_CLASSES))
 KNOWN_MUTATION_CLASSES = frozenset().union(*(classes for _category, classes in CATEGORY_CLASSES))
-REVIEW_REASONS = ("unmapped_or_lost", "disrupted", "below_threshold", "unresolved_bases")
+REVIEW_REASONS = ("unmapped_or_lost", "disrupted", "below_threshold", "unresolved_bases", "sequence_disagreement")
 _UNRESOLVED_RUN = re.compile(r"[^ACGTacgt]+")
 
 METRIC_EXPLANATIONS = {
@@ -88,7 +95,7 @@ METRIC_EXPLANATIONS = {
     "genes_by_category": "Count of rated genes per protein category; see the protein_category column.",
     "genes_by_review_reason": "Count of rated genes per review reason; one gene can have several reasons.",
     "genes_listed_for_review": "Count of rated genes with at least one review reason.",
-    "genes_by_match": "Rated genes split into three disjoint groups: exact_match (not listed for review, protein unchanged), near_match (not listed for review, protein changed but its identity at or above the minimum protein identity), and needs_review (listed for review).",
+    "genes_by_match": "Disjoint primary coding groups, in precedence order: needs_review (any review reason), unverified (incomplete or unsupported protein evidence), exact_match (all supported proteins literally equal, including stops), near_match (different proteins without a review reason). LiftOn identities and mutation classes are retained separately.",
     "unresolved_target_bases": "Count of target bases that are not A, C, G, or T, listed as intervals in the unresolved-bases BED: n for N, other for every other code, such as an IUPAC ambiguity code or a gap character.",
 }
 
@@ -114,7 +121,10 @@ DETAIL_EXPLANATIONS = {
     "protein_category": "Most severe protein change of a coding feature's primary copy: unmapped, lost, disrupted, inframe_indel, substitutions, or unchanged; empty on additional copies and non-coding features.",
     "lifton_status": "LiftOn's transcript statuses below this target copy, which say how LiftOn built each model, such as Liftoff, LiftOn_chaining_algorithm, or miniprot; empty where no rating applies.",
     "unresolved_bases": "Count of target bases that are not A, C, G, or T in the union of this copy's CDS, each position once; empty where no rating applies.",
-    "review_reasons": "Reasons this gene is listed for review: unmapped_or_lost, disrupted, below_threshold, unresolved_bases; empty when none.",
+    "review_reasons": "Reasons this gene is listed for review: unmapped_or_lost, disrupted, below_threshold, unresolved_bases, sequence_disagreement; empty when none.",
+    "protein_equality": "Literal primary-copy protein equality: equal, different, or unverified; empty on unrated rows. Stop symbols are significant.",
+    "protein_equality_reason": "Evidence or reason why literal protein equality is unverified.",
+    "protein_match_group": "One disjoint primary coding group: needs_review, unverified, exact_match, or near_match.",
 }
 
 
@@ -820,7 +830,11 @@ def collect(args: argparse.Namespace) -> tuple[dict, dict, list[dict[str, object
     extra_path = stats_dir / "extra_copy_features.txt"
 
     selected_types = read_selected_feature_types(selected_types_path)
-    _run_manifest, manifest_counts = parse_run_manifest(run_manifest_path)
+    run_manifest, manifest_counts = parse_run_manifest(run_manifest_path)
+    try:
+        health = execution_health(run_manifest)
+    except ValueError as error:
+        raise SummaryError(f"{run_manifest_path}: {error}") from error
     completeness = parse_completeness(completeness_path)
     mapped_report = parse_reported_features(mapped_path, mapped=True)
     unmapped_report = parse_reported_features(unmapped_path, mapped=False)
@@ -852,15 +866,35 @@ def collect(args: argparse.Namespace) -> tuple[dict, dict, list[dict[str, object
         unresolved,
         args.minimum_protein_identity,
     )
+    sequences = getattr(args, "sequences", args.details.parent / "sequences")
+    evidence = ProteinEvidence(sequences)
+    reference_descendants = descendant_records(reference_all)
+    for row in rows:
+        row.update({"protein_equality": "", "protein_equality_reason": "", "protein_match_group": ""})
+        if not row["protein_category"]:
+            continue
+        expected_transcripts = {
+            parent
+            for feature in reference_descendants.get(str(row["reference_id"]), [])
+            if feature.feature_type == "CDS"
+            for parent in feature.parents
+        }
+        equality, reason, different = evidence.assess(str(row["reference_id"]), str(row["target_id"]), expected_transcripts)
+        reasons = str(row["review_reasons"]).split(",") if row["review_reasons"] else []
+        if row["protein_category"] == "unchanged" and different:
+            reasons.append("sequence_disagreement")
+        row["review_reasons"] = ",".join(reasons)
+        row["protein_equality"] = equality
+        row["protein_equality_reason"] = reason
+        row["protein_match_group"] = ("needs_review" if reasons else "unverified" if equality == "unverified"
+                                      else "exact_match" if equality == "equal" else "near_match")
     rated = [row for row in rows if row["protein_category"]]
     reason_counts = Counter(
         reason for row in rated for reason in str(row["review_reasons"]).split(",") if reason
     )
     category_counts = Counter(str(row["protein_category"]) for row in rated)
     listed = sum(1 for row in rated if row["review_reasons"])
-    exact = sum(
-        1 for row in rated if not row["review_reasons"] and row["protein_category"] == "unchanged"
-    )
+    match_counts = Counter(str(row["protein_match_group"]) for row in rated)
 
     validation = read_json(args.validation)
     validation_gff3 = validation.get("gff3")
@@ -954,9 +988,10 @@ def collect(args: argparse.Namespace) -> tuple[dict, dict, list[dict[str, object
             "genes_by_review_reason": {reason: reason_counts[reason] for reason in REVIEW_REASONS},
             "genes_listed_for_review": listed,
             "genes_by_match": {
-                "exact_match": exact,
-                "near_match": len(rated) - listed - exact,
-                "needs_review": listed,
+                "exact_match": match_counts["exact_match"],
+                "near_match": match_counts["near_match"],
+                "needs_review": match_counts["needs_review"],
+                "unverified": match_counts["unverified"],
             },
             "unresolved_target_bases": unresolved_counts,
             "source": str(args.details),
@@ -971,11 +1006,19 @@ def collect(args: argparse.Namespace) -> tuple[dict, dict, list[dict[str, object
         },
     }
 
-    if validation_status == "failed":
+    if health["status"] == "degraded":
+        completion_status = "transfer-degraded"
+        completion_status_explanation = health["explanation"]
+        if validation_status == "failed":
+            completion_status_explanation += " The transferred annotation also failed structural validation."
+    elif validation_status == "failed":
         completion_status = "validation-failed"
         completion_status_explanation = (
             "LiftOn completed, but the transferred annotation failed structural validation."
         )
+    elif health["status"] == "unknown":
+        completion_status = "completed-with-warnings"
+        completion_status_explanation = health["explanation"] + " Structural validation passed; execution success is unverified."
     elif validation_warnings:
         completion_status = "completed-with-warnings"
         completion_status_explanation = (
@@ -1007,6 +1050,7 @@ def collect(args: argparse.Namespace) -> tuple[dict, dict, list[dict[str, object
         },
         "status": completion_status,
         "status_explanation": completion_status_explanation,
+        "execution_health": health,
         "metrics": {
             "schema_version": METRICS_SCHEMA_VERSION,
             "path": str(args.metrics),
@@ -1036,6 +1080,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--minimum-protein-identity", type=int, required=True)
     parser.add_argument("--unresolved-bed", type=Path, required=True)
     parser.add_argument("--diagnostics", type=Path, required=True)
+    parser.add_argument("--sequences", type=Path, default=Path("results/sequences"))
     parser.add_argument("--details", type=Path, required=True)
     parser.add_argument("--metrics", type=Path, required=True)
     parser.add_argument("--summary", type=Path, required=True)
@@ -1055,7 +1100,7 @@ def main(argv: list[str] | None = None) -> int:
         write_details(args.details, rows)
         write_json(args.metrics, metrics)
         write_json(args.summary, summary)
-    except (OSError, SummaryError) as error:
+    except (OSError, ValueError, KeyError, TypeError) as error:
         print(error, file=sys.stderr)
         return 1
     return 0

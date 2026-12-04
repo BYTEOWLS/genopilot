@@ -316,6 +316,8 @@ def build_commands(config: dict, snakemake_python_executable: str) -> list[dict]
                 "results/metrics.json",
                 "--summary",
                 "results/summary.json",
+                "--sequences",
+                "results/sequences",
                 "--workflow-id",
                 config["workflow_id"],
                 "--workflow-version",

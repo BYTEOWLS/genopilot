@@ -85,6 +85,7 @@ export function prepareSnakemakeRun({
   snakefilePath,
   cores,
   targets = [],
+  forceRules = [],
   logDirectory = 'logs',
   recordDryRunEvents = false,
   rerunIncomplete = false,
@@ -100,6 +101,8 @@ export function prepareSnakemakeRun({
   cores: number;
   /** Run-relative files to build instead of the workflow's default target. */
   targets?: readonly string[];
+  /** Explicitly recompute these rules; callers must gate restricted support runs. */
+  forceRules?: readonly string[];
   /** The run-relative directory of this attempt's Snakemake logs. */
   logDirectory?: string;
   /** Whether a dry run writes what it would schedule as events next to its logs. */
@@ -140,6 +143,7 @@ export function prepareSnakemakeRun({
     // One failing job, such as one isolate's, must not stop independent jobs; the run still
     // fails, and every failed job stays visible in the events and logs.
     '--keep-going',
+    ...(forceRules.length > 0 ? ['--forcerun', ...forceRules] : []),
     ...(rerunIncomplete ? ['--rerun-incomplete'] : []),
     ...(keepIncomplete ? ['--keep-incomplete'] : []),
     ...(mode === 'dry-run' ? ['--dry-run'] : []),
