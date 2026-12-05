@@ -12,7 +12,9 @@ All notable changes are documented here. Versions follow Semantic Versioning and
 - Review metadata, choose files, and download genomes in Manage accessions before selecting them in workflows.
 - NCBI downloads now include optional protein FASTA.
 - New VEuPathDB downloads exclude explicitly labeled mitochondrial sequences from genomic FASTA/GFF3 by default; inclusion is optional.
+- Fresh VEuPathDB annotation downloads automatically prepare coding-gene names and biotypes for compatibility, retaining untouched originals and per-artifact counts/checksums. Conflicting biotypes refuse publication. Explicit redownload and a new run are required for existing accessions; no migration or model repair is performed.
 - Verified files support offline reuse across output roots; failed refreshes preserve existing copies.
+- Preparation info alerts separate mitochondrial feature removal from annotation compatibility changes, with readable paragraphs and spacing in completion and accession details.
 - Added provider help and API-key settings in Manage tooling.
 
 ### Annotation-transfer results

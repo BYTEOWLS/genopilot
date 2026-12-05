@@ -3,6 +3,9 @@ import test from 'node:test';
 import React from 'react';
 import {PassThrough, Writable} from 'node:stream';
 import {stripVTControlCharacters} from 'node:util';
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {render} from 'ink';
 import {defaultTheme} from '@inkjs/ui';
 import type {AccessionEntry} from '../../src/accessions/catalog.js';
@@ -180,15 +183,87 @@ for (const variant of ['info', 'warning'] as const) {
     const app = render(<AccessionForm registry={accessionSources} inputActive
       editing={{source: 'ncbi', id: 'GCA_000000001.1', parameters: {}, metadata: null, cached_copies: []}}
       onSubmit={async () => {}} onCancel={() => {}} onDownload={() => {}} onRefreshMetadata={async () => {}}
-      message={{text: 'status-marker', variant}}
+      message={{
+        text: 'status-marker\n\nsecond-marker',
+        variant,
+      }}
     />, {stdin: input, stdout: output, stderr: output, interactive: true, exitOnCtrlC: false});
     context.after(() => app.unmount());
     await rendered(app);
     assert.ok(output.frame().includes(config({variant}).icon), output.frame());
-    assert.ok(output.frame().includes('status-marker'));
-    assert.ok(output.frame().split('\n').length <= output.rows, output.frame());
+    const lines = output.frame().split('\n');
+    const first = lines.findIndex(line => line.includes('status-marker'));
+    const second = lines.findIndex(line => line.includes('second-marker'));
+    assert.ok(first > 0);
+    assert.ok(second > first + 1, output.frame());
+    assert.equal(lines[first - 2]!.trim(), '', 'top margin before the alert border');
+    assert.ok(lines.length <= output.rows, output.frame());
   });
 }
+
+test('saved provider notices use a spaced info alert and preserve paragraphs across resizing', async context => {
+  const directory = await mkdtemp(join(tmpdir(), 'genopilot-notice-'));
+  context.after(() => rm(directory, {
+    recursive: true,
+    force: true,
+  }));
+  const reference = {
+    source: 'ncbi',
+    id: 'GCA_000000001.1',
+    parameters: {},
+  };
+  await writeFile(join(directory, 'genome.json'), JSON.stringify({
+    reference,
+    facts: {},
+  }));
+  const input = new Input();
+  const output = new Output();
+  output.rows = 70;
+  output.columns = 100;
+  const registry = new GenomeProviderRegistry([{
+    ...ncbiProvider,
+    downloadSummary: () => 'preparation-a\nitem-a\n\npreparation-b\nitem-b',
+  }]);
+  const app = render(<AccessionForm registry={registry} inputActive
+    editing={{
+      ...reference,
+      metadata: null,
+      cached_copies: [{
+        path: directory,
+        verified_at: '2026-01-01T12:00:00.000Z',
+      }],
+    }}
+    onSubmit={async () => {}} onCancel={() => {}} />,
+  {
+    stdin: input,
+    stdout: output,
+    stderr: output,
+    interactive: true,
+    exitOnCtrlC: false,
+  });
+  context.after(() => app.unmount());
+  await rendered(app);
+  await waitFor(() => output.frame().includes('item-b'), output);
+  const lines = output.frame().split('\n');
+  const first = lines.findIndex(line => line.includes('preparation-a'));
+  const config = defaultTheme.components.Alert!.config as (props: {
+    variant: string;
+  }) => {
+    icon: string;
+  };
+  assert.ok(lines[first]!.includes(config({
+    variant: 'info',
+  }).icon), output.frame());
+  assert.equal(lines[first - 2]!.trim(), '', 'top margin before saved preparation border');
+  assert.ok(lines.findIndex(line => line.includes('preparation-b')) > first + 2);
+  output.rows = 20;
+  output.columns = 60;
+  output.emit('resize');
+  await rendered(app);
+  await pressKey(input, '\x1b[6~');
+  await rendered(app);
+  assert.ok(output.frame().split('\n').length <= output.rows, output.frame());
+});
 
 test('review checkboxes follow focus and keep actions visible in a short terminal', async context => {
   const input = new Input();

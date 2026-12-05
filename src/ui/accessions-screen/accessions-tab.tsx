@@ -23,7 +23,7 @@ import {Box, Text, useInput} from 'ink';
 import {Alert} from '@inkjs/ui';
 import {providerError, type ProviderSettings} from '../../tooling/provider-settings.js';
 import {DownloadForm, type CatalogDownloader} from './download-form.js';
-import {sanitizeTerminalText} from '../sanitize.js';
+import {sanitizeTerminalMultiline, sanitizeTerminalText} from '../sanitize.js';
 import {useHomeSuspension} from '../home-navigation.js';
 import {mutedColor} from '../theme.js';
 import {AccessionForm, localFields, withLocalFields, type AccessionMessage} from './accession-form.js';
@@ -47,7 +47,7 @@ function downloadMessage(genome: VerifiedGenome, registry: GenomeProviderRegistr
   const unavailable = genome.annotation === 'unavailable';
   const text = unavailable ? 'Genome verified. Annotation is unavailable; this FASTA can be used for roles that do not require GFF3.' : 'Selected artifacts downloaded and verified.';
   const summary = registry.getProvider(genome.reference.source).downloadSummary?.(genome.facts);
-  return {text: summary ? `${text} ${summary}` : text, variant: unavailable ? 'warning' : 'info'};
+  return {text: summary ? `${text}\n\n${summary}` : text, variant: unavailable ? 'warning' : 'info'};
 }
 
 function errorMessage(error: unknown): string {
@@ -443,7 +443,7 @@ export function AccessionsTab({
       {genome.error ? <Box marginTop={1}><Text color="red" wrap="wrap">Error: {sanitizeTerminalText(genome.error)}</Text></Box> : null}
       {message ? (
         <Box marginTop={1}>
-          <Alert variant={message.variant}>{sanitizeTerminalText(message.text)}</Alert>
+          <Alert variant={message.variant}>{sanitizeTerminalMultiline(message.text)}</Alert>
         </Box>
       ) : null}
     </Page>

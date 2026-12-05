@@ -30,7 +30,7 @@ export {
   type AccessionCatalogLoader,
 } from './registration.js';
 export type { GenomeDownloadProgress } from './provider/download.js';
-export { resolveGenomeCache, type VerifiedGenome, type GenomeCacheRequest } from './cache.js';
+export { resolveGenomeCache, recordedGenomeSummary, type VerifiedGenome, type GenomeCacheRequest } from './cache.js';
 export {
   accessionDisplayName,
   recordedCacheState,

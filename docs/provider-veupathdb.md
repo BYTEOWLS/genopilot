@@ -50,4 +50,14 @@ Classification reads the genomic FASTA and available GFF3 together, even when on
 
 Original selected genomic files remain under `original/` in the cache. Completion notices identify exclusions and counts; `genome.json` records full exclusion lists, original and classification-input checksums, and per-artifact provenance. Provider-reported statistics describe the unfiltered source, not the derived genome.
 
+## Automatic annotation compatibility preparation
+
+Fresh annotation downloads from every supported site automatically rename exact `protein_coding_gene` features to `gene` and copy `ebi_biotype` into an absent `gene_biotype` attribute. The original attribute remains. Matching decoded values are preserved; conflicting, malformed, or ambiguous biotypes refuse publication rather than guessing. Other feature types, relationships, and coordinates are unchanged.
+
+Preparation follows mitochondrial exclusion, independently of whether mitochondrial sequences are included. Only selected annotation is normalized; annotation fetched solely for classification is not published. Completion and saved accession details show separate, headed exclusion and normalization notices in an info alert. Removed GFF3 features are explicitly attributed to the excluded mitochondrial sequences; normalization reports its own counts, including when it made no changes.
+
+The untouched GFF3 remains at `original/genomic.gff`. The cache's `genome.json` records the site, versioned policy, rules, actual counts, source location, source/final SHA-256 digests, and independent per-artifact evidence. Partial downloads preserve the evidence of retained artifacts. Provider-reported statistics still describe the source.
+
+This is compatibility preparation for downstream tools, not biological repair or proof of correct models/proteins. Inspect execution health and sequence assessment. Existing accessions, cached files, and runs never change on open or reuse: explicitly redownload the accession and start a new run to use prepared annotation. Assessment-only refresh cannot apply this preparation to an old transfer. The shared naming convention is assumed across sites; it is not live verification of each site's annotations.
+
 See [Managing accessions](genome-sources.md) for review, caching, and workflow requirements. API descriptions are available in [FungiDB API documentation](https://fungidb.org/service-api.html), the [organism schema](https://fungidb.org/a/service/record-types/organism), and the [genomic-sequence schema](https://fungidb.org/a/service/record-types/genomic-sequence).

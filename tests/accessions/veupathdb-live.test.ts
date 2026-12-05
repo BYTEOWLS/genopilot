@@ -63,6 +63,29 @@ test('live VEuPathDB whole-genome artifacts pass the packaged Python bridge, off
     assert.equal(typeof downloaded[`${kind}_sha256`], 'string');
     assert.ok((await readFile(join(temporary, 'consumed', artifactFiles[kind]))).length > 0);
   }
+  const preparedGff = await readFile(join(temporary, 'consumed', artifactFiles.gff3), 'utf8');
+  const rawGff = await readFile(join(temporary, veupathdbProvider.cacheDirectory, reference.id, 'original', artifactFiles.gff3), 'utf8');
+  const facts = downloaded.facts as {
+    artifacts: {
+      gff3: {
+        annotation_preparation: {
+          evidence: {
+            policy: string;
+            features_renamed: number;
+            gene_biotypes_added: number;
+            prepared_sha256: string;
+          };
+        };
+      };
+    };
+  };
+  const evidence = facts.artifacts.gff3.annotation_preparation.evidence;
+  assert.equal(evidence.policy, 'veupathdb-gff3-normalization-v1');
+  assert.equal(evidence.prepared_sha256, downloaded.gff3_sha256);
+  assert.equal(evidence.features_renamed, rawGff.split('\n').filter(line => !line.startsWith('#') && line.split('\t')[2] === 'protein_coding_gene').length);
+  assert.equal(preparedGff.split('\n').filter(line => !line.startsWith('#') && line.split('\t')[2] === 'protein_coding_gene').length, 0);
+  assert.ok(evidence.gene_biotypes_added > 0);
+  t.diagnostic(`Fresh FungiDB preparation: ${evidence.features_renamed} features renamed; ${evidence.gene_biotypes_added} biotypes added; source/final digest verification passed.`);
   const fasta = await readFile(join(temporary, 'consumed', artifactFiles.fasta), 'utf8');
   assert.equal(fasta.split('\n').filter(line => line.startsWith('>')).length, 9);
   await settings.clear(veupathdbProvider, 'api-key');

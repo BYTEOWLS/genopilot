@@ -23,7 +23,7 @@ import {
   type FileKind,
 } from './provider/artifacts.js';
 import { missingProviderFields, type GenomeProviderRegistry } from './provider/provider.js';
-import type { AccessionReference } from './provider/reference.js';
+import { sameReference, type AccessionReference } from './provider/reference.js';
 import type { ProviderContext } from './provider/provider-model.js';
 
 export type GenomeCacheRequest = {
@@ -50,6 +50,36 @@ type CacheRecord = {
   originals?: Partial<Record<FileKind, string>>;
   annotation: VerifiedGenome['annotation'];
 };
+
+/** Read recorded provider notices only; this does not verify artifacts, download, or prepare them. */
+export async function recordedGenomeSummary(
+  reference: AccessionReference,
+  directory: string,
+  registry: GenomeProviderRegistry = accessionSources,
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  const provider = registry.getProvider(reference.source);
+  if (!provider.downloadSummary) {
+    return undefined;
+  }
+  signal?.throwIfAborted();
+  const record = JSON.parse(await readFile(join(directory, 'genome.json'), {
+    encoding: 'utf8',
+    signal,
+  })) as CacheRecord;
+  if (
+    !record.reference ||
+    !sameReference(reference, record.reference) ||
+    !sameReference(reference, provider.validateReference(record.reference.id, record.reference.parameters))
+  ) {
+    throw new Error('Recorded genome details do not match this accession.');
+  }
+  if (!record.facts || typeof record.facts !== 'object' || Array.isArray(record.facts)) {
+    throw new Error('Recorded provider details are unavailable.');
+  }
+  signal?.throwIfAborted();
+  return provider.downloadSummary(record.facts);
+}
 
 function artifactFacts(facts: Record<string, unknown>): Record<string, unknown> {
   return typeof facts.artifacts === 'object' &&

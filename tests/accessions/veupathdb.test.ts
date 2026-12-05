@@ -146,7 +146,7 @@ test('all genome artifacts publish separately, survive partial refresh, and reus
   const request = {reference, kinds: fileKinds, root, mode: 'refresh' as const};
   const downloaded = await resolveGenomeCache(request, context(mock.fetchImpl), registry);
   for (const kind of fileKinds) {
-    assert.equal(await readFile(downloaded[kind]!, 'utf8'), sequences[kind]);
+    assert.equal(await readFile(downloaded[kind]!, 'utf8'), kind === 'gff3' ? sequences[kind].replace('\tprotein_coding_gene\t', '\tgene\t') : sequences[kind]);
     assert.match(downloaded[`${kind}_sha256`]!, /^[a-f0-9]{64}$/);
   }
   assert.equal(downloaded.downloaded, true);
