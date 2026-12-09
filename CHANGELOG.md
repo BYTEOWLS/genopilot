@@ -12,7 +12,7 @@ All notable changes are documented here. Versions follow Semantic Versioning and
 - Manage accessions reviews metadata, chooses files, and downloads genomes before workflows select them. NCBI adds optional protein FASTA.
 - VEuPathDB downloads exclude labeled mitochondrial sequences by default and prepare annotation for compatibility (`protein_coding_gene` → `gene`, added `gene_biotype`), keeping untouched originals.
 - Verified files are reused offline across output roots; failed refreshes keep existing copies.
-- Provider help and API-key settings in Manage tooling.
+- Provider help and API-key settings in Manage tooling; **Go to Key Page** opens the provider's key page.
 
 ### Annotation-transfer results
 

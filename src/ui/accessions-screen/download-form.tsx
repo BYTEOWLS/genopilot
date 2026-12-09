@@ -1,6 +1,6 @@
 import React, {useEffect, useRef, useState} from 'react';
-import {Text, useInput, useWindowSize} from 'ink';
-import {Alert} from '@inkjs/ui';
+import {Box, Text, useInput, useWindowSize} from 'ink';
+import {Alert, Spinner} from '@inkjs/ui';
 import {
   missingProviderFields,
   type GenomeProviderRegistry,
@@ -63,7 +63,9 @@ export function DownloadForm({registry, settings, outputRoot, inputActive, exist
   const provider = providers[sourceIndex];
   const selectedSite = provider?.sites?.find(item => item.id === site) ?? provider?.sites?.[0];
   const missing = provider && secrets ? missingProviderFields(provider, secrets) : [];
-  const actions = ['id', ...(provider?.sites && !existing ? ['site'] : []), ...(missing.length ? ['configure'] : []), ...(provider?.search ? ['search'] : []), ...(provider?.browse ? ['browse'] : []), 'download'];
+  // A searching provider's button searches; only selected results reach review.
+  const primary = provider?.search && !existing ? 'search' : 'download';
+  const actions = ['id', ...(provider?.sites && !existing ? ['site'] : []), ...(missing.length ? ['configure'] : []), ...(provider?.browse ? ['browse'] : []), primary];
   useEffect(() => setSelected(value => Math.min(value, actions.length - 1)), [actions.length]);
   const typing = stage === 'form' && selected === 0 && !existing;
   useHomeSuspension(showHelp ? undefined : busy ? 'busy' : typing ? 'typing' : undefined);
@@ -178,7 +180,8 @@ export function DownloadForm({registry, settings, outputRoot, inputActive, exist
       const offset = key.upArrow || (key.tab && key.shift) ? -1 : 1;
       setSelected(value => (value + offset + actions.length) % actions.length);
     } else if (key.return) {
-      const action = actions[selected];
+      // Enter in the search query searches, like the button.
+      const action = typing && primary === 'search' ? 'search' : actions[selected];
       if (action === 'site') { setStage('sites'); }
       else if (action === 'configure' && provider) { onConfigure(provider.id); }
       else if (action === 'download' || action === 'search' || action === 'browse') { void operate(action); }
@@ -199,24 +202,26 @@ export function DownloadForm({registry, settings, outputRoot, inputActive, exist
   if (stage !== 'form') {
     const items = stage === 'providers' ? providers.map(item => item.label) : stage === 'sites' ? provider?.sites?.map(item => [item.label, item.description].filter(Boolean).join(' · ')) ?? [] : results.map(item => item.summary);
     const index = stage === 'providers' ? sourceIndex : stage === 'sites' ? siteIndex : resultIndex;
-    return <Page title={stage === 'providers' ? 'Choose provider' : stage === 'sites' ? 'Choose site' : 'Select genome'} shortcuts={['Enter — Select', '? — Help']} back="Cancel">
+    return <Page title={stage === 'providers' ? 'Choose provider' : stage === 'sites' ? 'Choose site' : 'Select genome'} shortcuts={busy ? [] : ['Enter — Select', '? — Help']} back={busy ? 'Cancel lookup' : 'Cancel'}>
       <Section title={stage === 'providers' ? 'Accession Providers' : stage === 'sites' ? 'Supported sites' : 'Results'} marginTop={0}>
         {!items.length ? <Text>No results.</Text> : null}
         <SelectableList count={items.length} selectedIndex={index} active={inputActive && !busy} height={Math.max(2, rows - 12)} noun="items"
           onSelect={stage === 'providers' ? setSourceIndex : stage === 'sites' ? setSiteIndex : setResultIndex}
           renderItem={(item, focused) => <Text color={focused ? 'cyan' : undefined} wrap="truncate">{focused ? '› ' : '  '}{sanitizeTerminalText(items[item]!)}</Text>} />
       </Section>
+      {busy ? <Box marginTop={1}><Spinner label="Looking up genome metadata…" /></Box> : null}
       {problems.map(problem => <Text key={problem} color="red">{sanitizeTerminalText(problem)}</Text>)}
     </Page>;
   }
   return <EditPage title={`Download from ${provider?.label ?? 'provider'}`} description={provider?.description}
-    shortcuts={['Tab/↑/↓ — Field', !typing && '? — Help', selected > 0 && 'Enter — Activate']} back={busy ? 'Cancel download' : 'Cancel'}
-    saveLabel="Review genome" saveSelected={actions[selected] === 'download'} saving={busy} savingLabel="Looking up genome…" problems={problems}>
+    shortcuts={['Tab/↑/↓ — Field', !typing && '? — Help', typing && primary === 'search' && 'Enter — Search', selected > 0 && 'Enter — Activate']} back={busy ? 'Cancel download' : 'Cancel'}
+    saveLabel={primary === 'search' ? 'Search' : 'Review genome'} saveSelected={selected === actions.length - 1} saving={busy}
+    savingLabel={primary === 'search' ? 'Searching…' : 'Looking up genome…'} problems={problems}>
     <Section title="Genome selection" marginTop={0}>
-      <TextField label="Identifier or query" required selected={selected === 0} editable={!existing} inputActive={inputActive && !busy}
+      <TextField label={primary === 'search' ? 'Search query' : 'Identifier'} required selected={selected === 0} editable={!existing} inputActive={inputActive && !busy}
         defaultValue={id} displayValue={id} onChange={setId} />
       <ParameterList rows={actions.slice(1, -1).map(action => ({id: action,
-        label: action === 'site' ? 'Site' : action === 'configure' ? 'Configure provider' : action === 'search' ? 'Search' : 'Browse',
+        label: action === 'site' ? 'Site' : action === 'configure' ? 'Configure provider' : 'Browse',
         value: action === 'site' ? [selectedSite?.label, selectedSite?.description].filter(Boolean).join(' · ') : action === 'configure' ? 'Open Manage Tools' : 'Request results', choice: true,
       }))} selectedId={actions[selected]} inputActive={inputActive && !busy} />
     </Section>

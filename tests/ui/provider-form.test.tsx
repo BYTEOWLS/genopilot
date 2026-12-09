@@ -14,6 +14,7 @@ const ENTER = '\r';
 const ARROW_DOWN = '\x1b[B';
 const CTRL_U = '\x15';
 const CTRL_X = '\x18';
+const ARROW_RIGHT = '\x1b[C';
 const keyPath = '/test/secrets/test-key-file';
 
 class TestInput extends PassThrough {
@@ -60,6 +61,7 @@ function renderTab(
     checkConfigured?: () => Promise<boolean>;
     saveKey?: (key: string) => Promise<void>;
     clearKey?: () => Promise<void>;
+    open?: (url: string) => Promise<void>;
   } = {},
 ) {
   const input = new TestInput();
@@ -68,7 +70,7 @@ function renderTab(
   let checks = 0;
   let clears = 0;
   const instance = render(
-    <ProviderForm provider={ncbiProvider} inputActive onBack={() => {}} settings={{
+    <ProviderForm provider={ncbiProvider} inputActive onBack={() => {}} open={options.open} settings={{
       read: async (): Promise<Record<string, string>> => {
         checks += 1;
         const configured = await options.checkConfigured?.();
@@ -230,4 +232,48 @@ test('moves between the key field and the button with the arrow keys', async con
   await press(tab.input, ENTER);
 
   await waitFor(() => tab.saved.length === 1, 'the key to be saved');
+});
+
+test('opens the key page from its button beside save and shows the address when no browser opens', async context => {
+  const opened: string[] = [];
+  const tab = renderTab(context, {
+    open: async url => {
+      opened.push(url);
+      throw new Error('test opener failure');
+    },
+  });
+  await ready(tab);
+
+  // ↓ to the button row, → from Save to the key page button.
+  await press(tab.input, ARROW_DOWN);
+  await press(tab.input, ARROW_RIGHT);
+  await press(tab.input, ENTER);
+
+  await waitFor(() => opened.length === 1, 'the key page to be opened');
+  assert.equal(opened[0], ncbiProvider.keyPageUrl);
+  assert.deepEqual(tab.saved, []);
+  await waitFor(() => tab.output.read().includes(`${opened[0]!} manually`), 'the address to be shown');
+});
+
+test('Tab reaches the key page button and ↑/↓ leave the button row', async context => {
+  const opened: string[] = [];
+  const tab = renderTab(context, {
+    open: async url => {
+      opened.push(url);
+    },
+  });
+  await ready(tab);
+
+  await press(tab.input, '\t');
+  await press(tab.input, '\t');
+  await press(tab.input, ENTER);
+  await waitFor(() => opened.length === 1, 'the key page to be opened');
+
+  // ↓ wraps from the button row to the key field, ↓ again returns to Save.
+  await press(tab.input, ARROW_DOWN);
+  await press(tab.input, ARROW_DOWN);
+  await press(tab.input, ENTER);
+  await rendered(tab.instance);
+  assert.equal(opened.length, 1);
+  assert.deepEqual(tab.saved, []);
 });

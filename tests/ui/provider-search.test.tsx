@@ -96,9 +96,7 @@ test('required VEuPathDB setup stays visible on a short terminal and blocks remo
   await rendered(app);
   await press('\r');
   await press('\r');
-  await press('\x1b[A'); // Review action.
-  await press('\r');
-  await press('\x1b[A'); // Search action.
+  await press('\x1b[A'); // Search button.
   await press('\r');
   await press('\x1b[A'); // Configure provider.
   await press('\r');
@@ -139,7 +137,7 @@ test('provider-declared sites precede search and share inline artifact selection
   assert.ok(output.output.includes('site-description-marker'));
   await press('organism-query');
   await press('\t'); // Site row.
-  await press('\t'); // Search action.
+  await press('\t'); // Search button.
   await press('\r');
   await waitFor(() => searches.length === 1, 'site-scoped search');
   assert.deepEqual(searches, [['organism-query', 'south']]);
@@ -207,4 +205,64 @@ test('optional search returns selectable pinned references, not downloads or gue
   await waitFor(() => completed, 'confirmed selected result download');
   assert.deepEqual(records, [{...reference, metadata: null, cached_copies: []}]);
   assert.equal(downloads, 1);
+});
+
+test('selecting a search result shows a loading indicator until its metadata arrives', async context => {
+  let release: (() => void) | undefined;
+  let lookups = 0;
+  const reference = {source: 'synthetic', id: 'pinned-organism', parameters: {release: 17}};
+  const registry = new GenomeProviderRegistry([{
+    ...ncbiProvider, id: 'synthetic', cacheDirectory: 'synthetic-cache', fields: [],
+    validateReference: (id, parameters) => ({source: 'synthetic', id, parameters: parameters as Record<string, unknown>}),
+    search: async () => [{reference, summary: 'synthetic-result-marker'}],
+    lookupMetadata: async () => {
+      lookups++;
+      await new Promise<void>(resolve => { release = resolve; });
+      return null;
+    },
+    validateMetadata: () => {},
+  }]);
+  const input = new Input();
+  const output = new Output();
+  const app = render(<DownloadForm registry={registry} settings={{read: async () => ({}), save: async () => {}, clear: async () => {}}}
+    outputRoot="/runs" inputActive onConfigure={() => {}} onCancel={() => {}} onRecord={async () => {}} onComplete={() => {}} />,
+  {stdin: input, stdout: output, stderr: output, interactive: true, exitOnCtrlC: false, patchConsole: false});
+  context.after(() => app.unmount());
+  const press = async (key: string) => { await pressKey(input, key); await rendered(app); };
+  const frame = () => stripVTControlCharacters(output.output.split(/\x1b\[[GH]/).at(-1) ?? '');
+  await rendered(app);
+  await press('\r');
+  await press('query');
+  await press('\t');
+  await press('\r');
+  await waitFor(() => output.output.includes('synthetic-result-marker'), 'search results');
+  const spinnerless = frame();
+  await press('\r');
+  await waitFor(() => lookups === 1, 'the metadata lookup');
+  await rendered(app);
+  // The busy page differs from the idle results page while the lookup is pending.
+  assert.notEqual(frame(), spinnerless);
+  release!();
+  await waitFor(() => output.output.includes(reference.id), 'the review');
+});
+
+test('Enter in the search query starts the search', async context => {
+  const queries: string[] = [];
+  const registry = new GenomeProviderRegistry([{
+    ...ncbiProvider, id: 'synthetic', cacheDirectory: 'synthetic-cache', fields: [],
+    search: async query => { queries.push(query); return []; },
+  }]);
+  const input = new Input();
+  const output = new Output();
+  const app = render(<DownloadForm registry={registry} settings={{read: async () => ({}), save: async () => {}, clear: async () => {}}}
+    outputRoot="/runs" inputActive onConfigure={() => {}} onCancel={() => {}} onRecord={async () => {}} onComplete={() => {}} />,
+  {stdin: input, stdout: output, stderr: output, interactive: true, exitOnCtrlC: false, patchConsole: false});
+  context.after(() => app.unmount());
+  const press = async (key: string) => { await pressKey(input, key); await rendered(app); };
+  await rendered(app);
+  await press('\r');
+  await press('query');
+  await press('\r');
+  await waitFor(() => queries.length === 1, 'the search');
+  assert.deepEqual(queries, ['query']);
 });

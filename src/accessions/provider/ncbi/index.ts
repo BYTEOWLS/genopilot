@@ -11,6 +11,7 @@ export const ncbiProvider: AccessionProvider = {
   label: 'NCBI',
   description: 'Versioned genome assemblies from NCBI Datasets.',
   cacheDirectory: 'ncbi-accessions-cache',
+  keyPageUrl: 'https://www.ncbi.nlm.nih.gov/account/settings/',
   fields: [{ id: 'api-key', label: 'API key', kind: 'secret', required: false }],
   artifacts: [
     { kind: 'fasta', label: 'Genome sequence (FASTA)' },

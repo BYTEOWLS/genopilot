@@ -2,7 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {Text, useInput, useWindowSize} from 'ink';
 import type {AccessionProvider} from '../../accessions/api.js';
 import type {ProviderSettings} from '../../tooling/provider-settings.js';
-import {EditPage} from '../components/page.js';
+import {EditPage, SaveButton} from '../components/page.js';
 import {Section} from '../components/section.js';
 import {TextField} from '../components/text-field.js';
 import {useHomeSuspension} from '../home-navigation.js';
@@ -10,13 +10,16 @@ import {sanitizeTerminalText} from '../sanitize.js';
 import {Alert} from "@inkjs/ui";
 import {readProviderDocuments, type DocumentsLoader} from '../../docs/documents.js';
 import {MarkdownDocumentPage} from '../components/markdown-document-page.js';
+import {openBrowser} from '../../browser/provider.js';
 
-export function ProviderForm({provider, settings, inputActive, onBack, loadHelp = () => readProviderDocuments(provider)}: {
+export function ProviderForm({provider, settings, inputActive, onBack, loadHelp = () => readProviderDocuments(provider), open = openBrowser}: {
   provider: AccessionProvider;
   settings: ProviderSettings;
   inputActive: boolean;
   onBack: () => void;
   loadHelp?: DocumentsLoader;
+  /** Opens the provider's key page in the system browser. */
+  open?: (url: string) => Promise<void>;
 }): React.JSX.Element {
   const [showHelp, setShowHelp] = useState(false);
   const [configured, setConfigured] = useState<string[]>([]);
@@ -28,6 +31,9 @@ export function ProviderForm({provider, settings, inputActive, onBack, loadHelp 
   const [message, setMessage] = useState<string>();
   const {rows} = useWindowSize();
   const field = provider.fields[selected];
+  const saveSelected = selected === provider.fields.length;
+  const keyPage = provider.keyPageUrl;
+  const rowCount = provider.fields.length + (keyPage ? 2 : 1);
   useHomeSuspension(showHelp ? undefined : busy ? 'busy' : field ? 'typing' : undefined);
   useEffect(() => {
     let active = true;
@@ -76,11 +82,21 @@ export function ProviderForm({provider, settings, inputActive, onBack, loadHelp 
     }
     if (key.escape) {
       onBack();
-    } else if (key.tab || key.upArrow || key.downArrow) {
-      const offset = key.upArrow || (key.tab && key.shift) ? -1 : 1;
-      setSelected(value => (value + offset + provider.fields.length + 1) % (provider.fields.length + 1));
-    } else if (key.return && !field) {
+    } else if (key.tab) {
+      setSelected(value => (value + (key.shift ? -1 : 1) + rowCount) % rowCount);
+    } else if (key.upArrow || key.downArrow) {
+      // ↑/↓ move between rows; the buttons share one row, entered at Save.
+      const rows = provider.fields.length + 1;
+      setSelected(value => (Math.min(value, rows - 1) + (key.upArrow ? -1 : 1) + rows) % rows);
+    } else if (keyPage && !field && (key.leftArrow || key.rightArrow)) {
+      setSelected(key.rightArrow ? provider.fields.length + 1 : provider.fields.length);
+    } else if (key.return && saveSelected) {
       void save();
+    } else if (key.return && keyPage && !field) {
+      setProblems([]);
+      setMessage(undefined);
+      void open(keyPage).then(() => setMessage(`Opened ${keyPage} in your browser. Sign in to see your key.`),
+        () => setProblems([`Unable to open a browser. Open ${keyPage} manually.`]));
     } else if (key.ctrl && input.toLowerCase() === 'u' && field) {
       setDrafts(values => ({...values, [field.id]: ''}));
       setGeneration(value => value + 1);
@@ -100,8 +116,9 @@ export function ProviderForm({provider, settings, inputActive, onBack, loadHelp 
   const first = Math.max(0, Math.min(selected, provider.fields.length - capacity));
   return (
     <EditPage title={provider.label} description={provider.description}
-      shortcuts={['Tab/↑/↓ — Field', !field && 'Enter — Save', !field && '? — Help', field && 'Ctrl+X — Clear stored secret', field && 'Ctrl+U — Clear draft']}
-      saveLabel="Save settings" saveSelected={!field} saving={busy} problems={problems}
+      shortcuts={['Tab/↑/↓ — Field', !field && !!keyPage && '←/→ — Button', saveSelected && 'Enter — Save', !field && !saveSelected && 'Enter — Open key page', !field && '? — Help', field && 'Ctrl+X — Clear stored secret', field && 'Ctrl+U — Clear draft']}
+      saveLabel="Save settings" saveSelected={saveSelected} saving={busy}
+      actions={keyPage && !busy ? <SaveButton label="Go to Key Page" selected={!field && !saveSelected} /> : undefined} problems={problems}
       after={message ? <Alert variant={"info"}>{sanitizeTerminalText(message)}</Alert> : undefined}>
       <Section title="Provider credentials" marginTop={0}>
         {provider.fields.slice(first, first + capacity).map(item => (

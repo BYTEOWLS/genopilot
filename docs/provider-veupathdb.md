@@ -19,7 +19,7 @@ The websites offer many searches that GenoPilot does not expose. A newer databas
 A personal VEuPathDB API key is **required** for remote discovery and downloads. The same account key serves the supported component sites.
 
 1. Open [FungiDB](https://fungidb.org/) and sign in, or register an account.
-2. Open your account's **Profile**, then the **Web Service Access** tab. The [FungiDB profile page](https://fungidb.org/fungidb/app/user/profile) requires signing in.
+2. Open your account's **Profile**, then the **Web Service Access** tab. The [FungiDB profile page](https://fungidb.org/fungidb/app/user/profile#serviceAccess) requires signing in; **Go to Key Page** in GenoPilot opens it.
 3. Generate a key if needed and copy the API key shown there. It is not your account password.
 4. In GenoPilot, open **Manage tooling → Accession Providers → VEuPathDB**.
 5. Enter the key in **API key**, move to **Save settings**, and press Enter. Return to the catalog and explicitly retry the search or download.
@@ -38,7 +38,7 @@ Do not put the key in a genome identifier, configuration file, URL, or support m
 
 The listing comes from `record-types/organism/searches/GenomeDataTypes/reports/standard`. Other record types, such as `genomic-sequence`, return different objects: chromosomes or contigs rather than organism records. GenoPilot does not currently offer a record-type selector.
 
-Search results pin the site, release, and organism abbreviation. Exact identifiers use `<site>-<release>_<organism abbreviation>` and can request a historical release directly. An unavailable pinned file never falls back to the current release. Historical metadata does not borrow current-release assembly facts.
+Search results pin the site, release, and organism abbreviation; older releases cannot be requested. An unavailable pinned file never falls back to the current release. Historical metadata does not borrow current-release assembly facts.
 
 ## Files and mitochondrial exclusion
 

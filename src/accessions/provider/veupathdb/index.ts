@@ -12,6 +12,7 @@ export const veupathdbProvider: AccessionProvider = {
   label: 'VEuPathDB',
   description: 'Whole-genome downloads and current-release organism search.',
   cacheDirectory: 'veupathdb-accessions-cache',
+  keyPageUrl: 'https://fungidb.org/fungidb/app/user/profile#serviceAccess',
   fields: [{ id: 'api-key', label: 'API key', kind: 'secret', required: true }],
   sites: veupathdbSites,
   artifacts: [

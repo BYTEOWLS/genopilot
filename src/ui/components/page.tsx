@@ -1,6 +1,6 @@
 import React, {createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
 import {Box, Text, useBoxMetrics, type DOMElement} from 'ink';
-import {Alert} from '@inkjs/ui';
+import {Alert, Spinner} from '@inkjs/ui';
 import {useHomeSuspensionState} from '../home-navigation.js';
 import {sanitizeTerminalText} from '../sanitize.js';
 import {mutedColor} from '../theme.js';
@@ -176,11 +176,11 @@ export function SaveButton({
 }: {
   label: string;
   selected: boolean;
-  /** Shown instead of the button while saving. */
+  /** Shown with a spinner instead of the button while saving. */
   busyLabel?: string;
 }): React.JSX.Element {
   if (busyLabel) {
-    return <Text>{sanitizeTerminalText(busyLabel)}</Text>;
+    return <Spinner label={sanitizeTerminalText(busyLabel)} />;
   }
   return (
     <Text color={selected ? 'cyan' : undefined} bold={selected}>
@@ -202,6 +202,7 @@ export function EditPage({
   problems = [],
   problemsTitle = 'Not saved:',
   after,
+  actions,
   children,
   onChromeHeight,
   ...page
@@ -215,6 +216,8 @@ export function EditPage({
   problemsTitle?: string;
   /** Other notes below the button, such as a confirmation that the save succeeded. */
   after?: React.ReactNode;
+  /** Further buttons beside the save button, selected by the form like any other row. */
+  actions?: React.ReactNode;
 }): React.JSX.Element {
   const actionsRef = useRef<DOMElement>(null);
   const [chrome, setChrome] = useState({
@@ -231,12 +234,13 @@ export function EditPage({
     <Page {...page} onChromeHeight={onChromeHeight ? measureChrome : undefined}>
       {children}
       <Box ref={actionsRef} flexDirection="column">
-        <Box marginTop={1}>
+        <Box marginTop={1} columnGap={1} flexWrap="wrap">
           <SaveButton
             label={saveLabel}
             selected={saveSelected}
             {...(saving ? {busyLabel: savingLabel ?? 'Saving…'} : {})}
           />
+          {actions}
         </Box>
         <ValidationError title={problemsTitle} problems={[...problems]} />
         {after}

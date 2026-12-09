@@ -34,6 +34,8 @@ export interface AccessionProvider {
   description: string;
   cacheDirectory: string;
   fields: readonly ProviderField[];
+  /** The page where users create or copy their API key. */
+  keyPageUrl?: string;
   artifacts: readonly GenomeArtifact[];
   /** Nonsecret choices become part of the canonical reference and cache identity. */
   downloadOptions?: readonly {

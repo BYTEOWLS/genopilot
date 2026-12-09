@@ -10,7 +10,7 @@ Find an assembly on the [NCBI genome search website](https://www.ncbi.nlm.nih.go
 
 An NCBI API key is **optional**. You can download without one. NCBI documents its request limits and key use in [Datasets API keys](https://www.ncbi.nlm.nih.gov/datasets/docs/v2/api/api-keys/).
 
-1. Sign in to an NCBI account and open [account settings](https://www.ncbi.nlm.nih.gov/account/settings/).
+1. Sign in to an NCBI account and open [account settings](https://www.ncbi.nlm.nih.gov/account/settings/) (or select **Go to Key Page** in GenoPilot).
 2. Find **API Key Management** and create or copy an API key.
 3. In GenoPilot, open **Manage tooling → Accession Providers → NCBI**.
 4. Enter the key in **API key**, move to **Save settings**, and press Enter.
