@@ -411,12 +411,13 @@ test('provider projections expose planned rules, no-change/applied counts and in
   assert.ok(veupathdbProvider.downloadSummary!(result.facts)?.includes('original/genomic.gff'));
   assert.ok(veupathdbProvider.downloadSummary!(result.facts)?.includes('mitochondrion'));
   const paragraphs = veupathdbProvider.downloadSummary!(result.facts)!.split('\n\n');
-  assert.equal(paragraphs.length, 2);
+  // Mitochondrial notice, annotation notice, then the annotation notice's one-line caveat.
+  assert.equal(paragraphs.length, 3);
   assert.ok(paragraphs[0]!.includes('mitochondrion'));
   assert.ok(!paragraphs[0]!.includes(annotationPolicy.id));
   assert.ok(paragraphs[1]!.includes(annotationPolicy.id));
   assert.ok(paragraphs[1]!.includes('original/genomic.gff'));
-  assert.ok(paragraphs.every(paragraph => paragraph.split('\n').length > 1));
+  assert.ok(paragraphs.slice(0, 2).every(paragraph => paragraph.split('\n').length > 1));
   const prepared = await readFile(result.gff3!, 'utf8');
   const unchanged = await resolveGenomeCache({
     reference,

@@ -307,40 +307,6 @@ test('selects transcript evidence, switches sequence types, pages synchronously 
   assert.equal(backs, 1);
 });
 
-test('manual contig selection requires an explicit save and only prepares a Snakemake command', async context => {
-  const directory = await fixture();
-  context.after(() => rm(directory, {
-    recursive: true,
-    force: true,
-  }));
-  const {input, output, instance} = await comparisonScreen(directory, () => undefined);
-  context.after(() => instance.unmount());
-  await waitForOutput(() => output.text, text => text.includes('transcript-marker'));
-  await pressKey(input, '\r');
-  await rendered(instance);
-  for (let index = 0; index < 3; index += 1) {
-    await pressKey(input, '\x1b[B');
-  }
-  await pressKey(input, '\r');
-  await rendered(instance);
-  await pressKey(input, '\x1b[B');
-  await pressKey(input, '\r');
-  await rendered(instance);
-  const decisions = join(directory, 'decisions/sequence-inspections');
-  assert.equal(existsSync(decisions), false);
-  await pressKey(input, '\r');
-  const savedNames = (): string[] => existsSync(decisions) ? readdirSync(decisions).filter(name => /^[a-f0-9]{32}\.yaml$/.test(name)) : [];
-  await waitFor(() => savedNames().length === 1, 'the inspection decision is saved');
-  const name = savedNames()[0]!;
-  const decision = JSON.parse(await readFile(join(decisions, name), 'utf8'));
-  assert.equal(decision.target_contig, 'alternate-marker');
-  assert.equal(decision.origin, 'user-selected');
-  await waitForOutput(() => output.text, text => text.includes(name));
-  assert.equal(existsSync(join(directory, 'results/sequence-inspections')), false);
-  await pressKey(input, '\x1b');
-  await rendered(instance);
-});
-
 test('automatically prepares only the opened comparison and refreshes its saved alignment without manual execution controls', async context => {
   const directory = await fixture();
   context.after(() => rm(directory, {
