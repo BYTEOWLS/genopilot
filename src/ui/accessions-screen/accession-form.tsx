@@ -7,6 +7,7 @@ import {
   type FileKind,
   type ScannedCopy,
   recordedCacheState,
+  recordedGenomeSummary,
   type AccessionCatalog,
   type AccessionEntry,
 } from '../../accessions/api.js';
@@ -15,7 +16,7 @@ import {Alert, ProgressBar} from '@inkjs/ui';
 import {formatBytes} from '../../workflows/systems-check.js';
 import {EditPage, SaveButton} from '../components/page.js';
 import {useHomeSuspension} from '../home-navigation.js';
-import {sanitizeTerminalText} from '../sanitize.js';
+import {sanitizeTerminalMultiline, sanitizeTerminalText} from '../sanitize.js';
 import {mutedColor} from '../theme.js';
 import {metadataSections} from './metadata-summary.js';
 import {ParameterList, parameterLabelWidth, type ParameterRow} from '../components/parameter-list.js';
@@ -99,8 +100,25 @@ export function AccessionForm({editing, registry, onSubmit, onCancel, inputActiv
   const [name, setName] = useState(editing?.name ?? '');
   const [description, setDescription] = useState(editing?.description ?? '');
   const [selectedRow, setSelectedRow] = useState<DetailRow>(reviewing ? 'save' : 'name');
-  const metadata = registry.getProvider(editing.source).mapMetadata(editing.metadata);
+  const metadata = registry.getProvider(editing.source).mapMetadata(editing.metadata, editing);
   const sections = metadataSections(metadata);
+  const [recordedSummaries, setRecordedSummaries] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (reviewing || !provider.downloadSummary) {
+      return;
+    }
+    const controller = new AbortController();
+    void Promise.all(editing.cached_copies.map(async copy => {
+      const summary = await recordedGenomeSummary(editing, copy.path, registry, controller.signal)
+        .catch(() => 'Recorded provider preparation unavailable; inspect genome.json.');
+      return [copy.path, summary ?? 'No provider preparation notice recorded.'] as const;
+    })).then(entries => {
+      if (!controller.signal.aborted) {
+        setRecordedSummaries(Object.fromEntries(entries));
+      }
+    });
+    return () => controller.abort();
+  }, [editing, registry, reviewing, provider]);
   const [busy, setBusy] = useState<'saving' | 'metadata' | 'refreshing' | 'downloading'>();
   const downloadController = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => downloadController.current?.abort(), []);
@@ -276,7 +294,7 @@ export function AccessionForm({editing, registry, onSubmit, onCancel, inputActiv
         saveSelected={selectedRow === 'save'}
         saving={busy === 'saving'}
         problems={shownProblems}
-        after={message && !busy && shownProblems.length === 0 ? <Alert variant={message.variant}>{sanitizeTerminalText(message.text)}</Alert> : undefined}
+        after={message && !busy && shownProblems.length === 0 ? <Box marginTop={1}><Alert variant={message.variant}>{sanitizeTerminalMultiline(message.text)}</Alert></Box> : undefined}
       >
         {!reviewing ? <Section title="Catalog labels" marginTop={0}>
           <ParameterList rows={localRows} selectedId={selectedRow} inputActive={inputActive && !busy} labelWidth={labelWidth} />
@@ -329,10 +347,17 @@ export function AccessionForm({editing, registry, onSubmit, onCancel, inputActiv
                   </Text>
                 ) : null}
                 {editing.cached_copies.map(copy => (
-                  <Text key={copy.path} wrap="wrap">
-                    ✔ {sanitizeTerminalText(copy.path)}
-                    <Text color={mutedColor}> · verified since {formatLocalDateTime(copy.verified_at)}</Text>
-                  </Text>
+                  <Box key={copy.path} flexDirection="column">
+                    <Text wrap="wrap">
+                      ✔ {sanitizeTerminalText(copy.path)}
+                      <Text color={mutedColor}> · verified since {formatLocalDateTime(copy.verified_at)}</Text>
+                    </Text>
+                    {recordedSummaries[copy.path] ? <Box marginTop={1}>
+                      <Alert variant="info">
+                        {sanitizeTerminalMultiline(recordedSummaries[copy.path]!)}
+                      </Alert>
+                    </Box> : null}
+                  </Box>
                 ))}
                 {unverifiedCopies.map(copy => (
                   <Text key={copy.path} color="red" wrap="wrap">

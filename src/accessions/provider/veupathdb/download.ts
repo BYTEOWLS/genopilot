@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import type { ReadableStream as NodeReadableStream } from 'node:stream/web';
 import { pipeline } from 'node:stream/promises';
+import { prepareAnnotation } from './normalization.js';
 import { filterMitochondria } from './mitochondria.js';
 import { artifactFiles, fileKinds, type ArtifactPaths, type FileKind } from '../artifacts.js';
 import type { DownloadFacts } from '../download.js';
@@ -34,8 +35,8 @@ function fileUrl(params: VeupathdbGenomeDownloadParameters, kind: FileKind): str
   return `https://${site.host}/a/service/raw-files/release-${params.release}/${params.organism_abbreviation}/${kind === 'gff3' ? 'gff' : 'fasta'}/data/${filename}`;
 }
 
-export function downloadSummary(facts: Record<string, unknown>): string | undefined {
-  const filter = facts.mitochondrial_filter;
+/** The exclusion notice of one mitochondrial filter record, or undefined when nothing was filtered. */
+function mitochondrialSummary(filter: unknown): string | undefined {
   if (
     !isRecord(filter) ||
     !isRecord(filter.originals) ||
@@ -48,17 +49,124 @@ export function downloadSummary(facts: Record<string, unknown>): string | undefi
     .filter(isRecord)
     .filter(sequence => typeof sequence.id === 'string');
   if (!sequences.length) {
-    return 'No explicitly labeled mitochondrial sequences found; unclassified sequences were retained.';
+    return 'Mitochondrial exclusion\n• No explicitly labeled mitochondrial sequences found; unclassified sequences were retained.';
   }
-  const names =
-    sequences
-      .slice(0, 3)
-      .map(
-        sequence =>
-          `${sequence.id}${typeof sequence.bases === 'number' ? ` (${sequence.bases} bp)` : ''}`,
-      )
-      .join(', ') + (sequences.length > 3 ? `; ${sequences.length - 3} more in genome.json` : '');
-  return `Excluded mitochondrial sequences: ${names}.${filter.originals.gff3 && typeof filter.removed_features === 'number' ? ` Removed ${filter.removed_features} GFF3 features.` : ''}`;
+  const names = sequences.slice(0, 3).map(sequence => {
+    if (typeof sequence.bases === 'number') {
+      return `${sequence.id} (${sequence.bases} bp)`;
+    }
+    return String(sequence.id);
+  });
+  let excluded = names.join(', ');
+  if (sequences.length > 3) {
+    excluded += `; ${sequences.length - 3} more in genome.json`;
+  }
+  const lines = ['Mitochondrial exclusion', `• Excluded sequences: ${excluded}.`];
+  if (filter.originals.gff3 && typeof filter.removed_features === 'number') {
+    lines.push(`• Removed ${filter.removed_features} GFF3 features because they belong to the excluded mitochondrial sequences.`);
+  }
+  return lines.join('\n');
+}
+
+/** Exclusion notices of genomic files kept from an earlier request; the latest request's notice covers the rest. */
+function retainedExclusionSummaries(facts: Record<string, unknown>): string[] {
+  const artifacts = isRecord(facts.artifacts) ? facts.artifacts : {};
+  let latestOriginals: Record<string, unknown> = {};
+  if (isRecord(facts.mitochondrial_filter) && isRecord(facts.mitochondrial_filter.originals)) {
+    latestOriginals = facts.mitochondrial_filter.originals;
+  }
+  const summaries: string[] = [];
+  for (const kind of ['fasta', 'gff3'] as const) {
+    const artifact = artifacts[kind];
+    if (latestOriginals[kind] || !isRecord(artifact)) {
+      continue;
+    }
+    const summary = mitochondrialSummary(artifact.mitochondrial_filter);
+    if (summary) {
+      summaries.push(`Retained ${kind} (recorded, not reapplied)\n${summary}`);
+    }
+  }
+  return summaries;
+}
+
+/** The notice of one annotation preparation record. */
+function preparationSummary(preparation: Record<string, unknown>): string {
+  const evidence = preparation.evidence;
+  if (preparation.status !== 'applied' || !isRecord(evidence)) {
+    return [
+      `Annotation compatibility preparation — ${preparation.site}`,
+      `• Status: ${preparation.status}; policy: ${preparation.policy ?? 'no enabled policy'}.`,
+      '• Per-artifact evidence, including retained files: genome.json.',
+    ].join('\n');
+  }
+  const lines = [
+    `Annotation compatibility preparation — ${evidence.site}`,
+    `• Renamed ${evidence.features_renamed} exact protein_coding_gene features to gene.`,
+    `• Added ${evidence.gene_biotypes_added} gene_biotype attributes from ebi_biotype.`,
+  ];
+  if (evidence.features_renamed === 0 && evidence.gene_biotypes_added === 0) {
+    lines.push('• Applied; no changes needed.');
+  }
+  let original = 'see genome.json';
+  if (isRecord(evidence.original)) {
+    original = String(evidence.original.path);
+  }
+  lines.push(
+    `• Untouched provider GFF3: ${original}.`,
+    `• Policy: ${evidence.policy}.`,
+    '• Source/final SHA-256 and full preparation evidence: genome.json.',
+    '',
+    'Compatibility preparation only; no gene-model repair.',
+  );
+  return lines.join('\n');
+}
+
+/**
+ * The annotation notice. The copy's GFF3 may come from an earlier request than the latest one,
+ * so describe the preparation recorded with that file, and say when it was not reapplied.
+ */
+function annotationSummary(facts: Record<string, unknown>): string | undefined {
+  const latest = facts.annotation_preparation;
+  let retained: unknown;
+  if (isRecord(facts.artifacts) && isRecord(facts.artifacts.gff3)) {
+    retained = facts.artifacts.gff3.annotation_preparation;
+  }
+  if (!isRecord(retained)) {
+    // A request without annotation has nothing to report.
+    if (!isRecord(latest) || latest.status === 'not-requested') {
+      return undefined;
+    }
+    return preparationSummary(latest);
+  }
+  if (!isRecord(latest) || latest.status === retained.status) {
+    return preparationSummary(retained);
+  }
+  const lines = ['Retained annotation (recorded, not reapplied)', preparationSummary(retained)];
+  if (latest.status !== 'not-requested') {
+    lines.unshift(`Latest request annotation preparation: ${latest.status}.`);
+  }
+  return lines.join('\n');
+}
+
+/**
+ * The completion and saved-details notice, one paragraph per preparation step. Top-level facts
+ * describe the latest request; `facts.artifacts` keeps each retained file's own evidence.
+ */
+export function downloadSummary(facts: Record<string, unknown>): string | undefined {
+  const paragraphs: string[] = [];
+  const latestExclusion = mitochondrialSummary(facts.mitochondrial_filter);
+  if (latestExclusion) {
+    paragraphs.push(latestExclusion);
+  }
+  paragraphs.push(...retainedExclusionSummaries(facts));
+  const annotation = annotationSummary(facts);
+  if (annotation) {
+    paragraphs.push(annotation);
+  }
+  if (!paragraphs.length) {
+    return undefined;
+  }
+  return paragraphs.join('\n\n');
 }
 
 export async function download(
@@ -163,36 +271,65 @@ export async function download(
       }
     }
   }
+  const preparation = await prepareAnnotation({
+    directory: staging,
+    files,
+    requested: kinds.includes('gff3'),
+    site: params.site,
+    policy: siteFor(params.site).annotationPolicy,
+    signal: context.signal,
+    raw: filtering?.originals.gff3,
+  });
+
+  // Each published file keeps its own evidence, so a later partial refresh can retain it.
+  const originals: Partial<Record<FileKind, string>> = {};
+  const artifacts: Record<string, Record<string, unknown>> = {};
+  for (const [kind, original] of Object.entries(filtering?.originals ?? {})) {
+    originals[kind as FileKind] = original.path;
+    artifacts[kind] = {
+      mitochondrial_filter: {
+        ...filtering,
+        originals: {
+          [kind]: original,
+        },
+      },
+    };
+  }
+  if (files.gff3) {
+    artifacts.gff3 = {
+      ...artifacts.gff3,
+      annotation_preparation: preparation,
+    };
+  }
+  if (preparation.evidence) {
+    // The same path as the mitochondrial original when exclusion ran.
+    originals.gff3 = preparation.evidence.original.path;
+  }
+
+  const facts: Record<string, unknown> = {
+    source: 'veupathdb',
+    ...params,
+    api: 'wdk-raw-files',
+    urls,
+  };
+  if (filtering) {
+    facts.mitochondrial_filter = filtering;
+  }
+  facts.annotation_preparation = preparation;
+  if (Object.keys(artifacts).length) {
+    facts.artifacts = artifacts;
+  }
   if (!kinds.includes('gff3')) {
     annotation = 'not-requested';
   }
-  return {
+  const result: DownloadFacts = {
     files,
-    ...(filtering
-      ? {
-          originals: Object.fromEntries(
-            Object.entries(filtering.originals).map(([kind, original]) => [kind, original.path]),
-          ),
-        }
-      : {}),
     metadata: details,
-    facts: {
-      source: 'veupathdb',
-      ...params,
-      api: 'wdk-raw-files',
-      urls,
-      ...(filtering
-        ? {
-            mitochondrial_filter: filtering,
-            artifacts: Object.fromEntries(
-              Object.entries(filtering.originals).map(([kind, original]) => [
-                kind,
-                { mitochondrial_filter: { ...filtering, originals: { [kind]: original } } },
-              ]),
-            ),
-          }
-        : {}),
-    },
+    facts,
     annotation,
   };
+  if (Object.keys(originals).length) {
+    result.originals = originals;
+  }
+  return result;
 }

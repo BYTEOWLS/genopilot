@@ -54,7 +54,7 @@ export interface AccessionProvider {
   metadataSummary(metadata: unknown): string;
   downloadSummary?(facts: Record<string, unknown>): string | undefined;
   /** Map validated provider facts into the shared genome contract, including unavailable facts. */
-  mapMetadata(metadata: unknown): GenomeMetadata;
+  mapMetadata(metadata: unknown, reference?: AccessionReference): GenomeMetadata;
   resolveExact(id: string, context: ProviderContext): Promise<AccessionReference>;
   download(
     reference: AccessionReference,

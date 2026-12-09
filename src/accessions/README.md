@@ -21,6 +21,7 @@ Other source features import only `api.ts`. Internal imports and implementation 
 - Partial refresh preserves independently verified, unselected artifacts. Changed genomic FASTA must not silently retain older derived artifacts. `original/` retains checksummed, byte-identical source evidence where supplied.
 - Downloads, refresh, deletion, and consumption share a per-entry lock. Publish verified staging only; restore the previous copy on publication failure. Contention fails; stale locks are not stolen.
 - Consumers hold `withGenomeCache` through copying. `resolveGenomeCache` returns paths and facts, not a lease.
+- `recordedGenomeSummary` reads saved provider notices without downloads or writes; it does not reverify artifacts. Metadata projections accept an optional pinned reference for download-review notices before metadata exists.
 - Shared metadata views use provider projections. Missing facts stay unavailable; never infer them or fetch substitutes from another provider.
 
 ## Workflow bridge

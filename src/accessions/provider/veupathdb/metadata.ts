@@ -1,4 +1,7 @@
 import { emptyGenomeMetadata, type GenomeAttribute, type GenomeMetadata } from '../../metadata.js';
+import type { AccessionReference } from '../reference.js';
+import { preparationDescription } from './normalization.js';
+import { siteFor } from './sites.js';
 import { parameters, type VeupathdbGenomeDownloadParameters } from './reference.js';
 
 /** Provider-reported organism facts persisted in catalogs and cache records; absent facts stay absent. */
@@ -108,10 +111,19 @@ export function metadataSummary(value: unknown): string {
     : 'metadata not retrieved';
 }
 
-export function mapMetadata(value: unknown): GenomeMetadata {
+export function mapMetadata(value: unknown, reference?: AccessionReference): GenomeMetadata {
   const facts = metadata(value);
+  const site = reference ? parameters(reference.parameters).site : facts?.site;
+  const preparation: GenomeAttribute[] = site ? [{
+    id: 'annotation_preparation',
+    label: 'Annotation on download',
+    value: preparationDescription(siteFor(site).annotationPolicy),
+  }] : [];
   if (!facts) {
-    return emptyGenomeMetadata();
+    return {
+      ...emptyGenomeMetadata(),
+      provider_attributes: preparation,
+    };
   }
   const custom: [string, string, string | number | undefined][] = [
     ['site', 'Site', facts.site],
@@ -133,9 +145,16 @@ export function mapMetadata(value: unknown): GenomeMetadata {
     },
     statistics:
       facts.number_of_contigs === undefined ? {} : { number_of_contigs: facts.number_of_contigs },
-    provider_attributes: custom
-      .filter((row): row is [string, string, string | number] => row[2] !== undefined)
-      .map(([id, label, value]): GenomeAttribute => ({ id, label, value })),
+    provider_attributes: [
+      ...preparation,
+      ...custom
+        .filter((row): row is [string, string, string | number] => row[2] !== undefined)
+        .map(([id, label, value]): GenomeAttribute => ({
+          id,
+          label,
+          value,
+        })),
+    ],
     ...(facts.retrieved_at
       ? { retrieved_at: facts.retrieved_at, retrieval_source: `${facts.site} organism report` }
       : {}),
