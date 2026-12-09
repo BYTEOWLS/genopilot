@@ -48,6 +48,7 @@ class TestOutput extends Writable {
 }
 
 const ARROW_DOWN = '\x1b[B';
+const ARROW_UP = '\x1b[A';
 const PAGE_DOWN = '\x1b[6~';
 const ESCAPE = '\x1b';
 const HELP = '?';
@@ -674,105 +675,26 @@ test('overview shows saved provider identities without looking up genome metadat
   }
 });
 
-test('overview findings open the matching evidence and protein filters', async () => {
-  const genes: ReviewGene[] = [
-    ...reviewGenes,
-    {
-      ...reviewGenes[0]!,
-      referenceId: 'gene-unmapped-sentinel',
-      target: undefined,
-      category: 'unmapped',
-      reasons: ['unmapped_or_lost'],
-    },
-    {
-      ...reviewGenes[0]!,
-      referenceId: 'gene-uncertain-sentinel',
-      unresolvedBases: 5,
-      reasons: ['unresolved_bases'],
-    },
-  ];
-  const expectedGenes = [
-    [],
-    genes.map(gene => gene.referenceId),
-    ['gene-unmapped-sentinel'],
-    ['gene-frame'],
-    ['gene-frame', 'gene-low'],
-    ['gene-uncertain-sentinel'],
-    [],
-    [],
-    [],
-  ];
-  for (let index = 0; index < expectedGenes.length; index += 1) {
-    const loaded = compatibleResult();
-    loaded.result.validation.warningMessages = ['validation-detail-sentinel'];
-    const screen = renderScreen(loaded, {
-      inputActive: true,
-      readReviewGenes: async () => genes,
-    });
-    try {
-      await screen.settle();
-      for (let step = 0; step < index; step += 1) {
-        await pressKey(screen.input, ARROW_DOWN);
-        await screen.settle();
-      }
-      screen.output.clearOutput();
-      await pressKey(screen.input, ENTER);
-      await screen.settle();
-      if (index === 0) {
-        assert.ok(screen.frame().includes('Liftoff: 123, miniprot: 11'));
-      } else if (index === expectedGenes.length - 1) {
-        assert.ok(screen.frame().includes('validation-detail-sentinel'));
-      } else {
-        for (const gene of genes) {
-          assert.equal(screen.frame().includes(gene.referenceId), expectedGenes[index]!.includes(gene.referenceId));
-        }
-      }
-    } finally {
-      screen.unmount();
-    }
-  }
-});
-
-test('overview selection remains actionable in a small resized viewport', async () => {
-  let backs = 0;
+test('↑/↓ scroll the overview in a small viewport', async () => {
   const screen = renderScreen(compatibleResult(), {
     inputActive: true,
-    rows: 24,
-    readReviewGenes: async () => reviewGenes,
-    onBack: () => {
-      backs += 1;
-    },
+    rows: 20,
   });
   try {
     await screen.settle();
-    for (let step = 0; step < 3; step += 1) {
+    assert.ok(screen.frame().includes('/data/reference.fa'));
+    for (let step = 0; step < 20 && screen.frame().includes('/data/reference.fa'); step += 1) {
+      screen.output.clearOutput();
       await pressKey(screen.input, ARROW_DOWN);
       await screen.settle();
     }
-    screen.output.rows = 20;
-    screen.output.columns = 80;
-    screen.output.clearOutput();
-    screen.output.emit('resize');
-    await screen.settle();
-    assert.ok(screen.frame().includes('›'));
-    for (let page = 0; page < 20 && !screen.frame().includes('/data/reference.fa'); page += 1) {
+    assert.ok(!screen.frame().includes('/data/reference.fa'));
+    for (let step = 0; step < 20 && !screen.frame().includes('/data/reference.fa'); step += 1) {
       screen.output.clearOutput();
-      await pressKey(screen.input, '\x1b[5~');
+      await pressKey(screen.input, ARROW_UP);
       await screen.settle();
     }
     assert.ok(screen.frame().includes('/data/reference.fa'));
-    // Restore space for the protein list's own summary before opening it.
-    screen.output.rows = 50;
-    screen.output.emit('resize');
-    await screen.settle();
-    screen.output.clearOutput();
-    await pressKey(screen.input, ENTER);
-    await screen.settle();
-    assert.ok(screen.frame().includes('gene-frame'));
-    assert.ok(!screen.frame().includes('gene-low'));
-    await pressKey(screen.input, ESCAPE);
-    await screen.settle();
-    assert.equal(backs, 1);
   } finally {
     screen.unmount();
   }

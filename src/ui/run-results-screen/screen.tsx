@@ -263,7 +263,6 @@ export function RunResultsScreen({
     }, selectedSite ? selectBrowserSite : undefined);
   };
   const [annotationTab, setAnnotationTab] = useState<AnnotationTransferTabId>('overview');
-  const [overviewIndex, setOverviewIndex] = useState(0);
   const proteinReview = useProteinReview({result: annotationTransfer, active: !!annotationTransfer && annotationTab === 'proteins',
     readGenes: readReviewGenes});
   const transferViews = useTransferGenomeViews({loaded: isAnnotationTransferResult(loaded) ? loaded : undefined, runDirectory,
@@ -467,10 +466,6 @@ export function RunResultsScreen({
       return;
     }
     if (annotationTransfer && annotationTab === 'validation' && isListKey(key)) {
-      return;
-    }
-    // Overview shares its investigation selection with a scrollable summary, like Iterations.
-    if (annotationTransfer && annotationTab === 'overview' && (key.upArrow || key.downArrow)) {
       return;
     }
     if (proteinReview.handleInput(input, key)) {
@@ -795,9 +790,7 @@ export function RunResultsScreen({
   const shortcuts: readonly Shortcut[] = choiceShortcuts ?? [
     (consensus || annotationTransfer) && 'Tab/←/→ — Switch tab',
     tab === 'cohorts' && '↑/↓ — Select',
-    tab !== 'cohorts' && (!annotationTransfer || annotationTab !== 'overview') && scrolls && '↑/↓ — Scroll',
-    annotationTransfer && annotationTab === 'overview' && '↑/↓ — Select',
-    annotationTransfer && annotationTab === 'overview' && 'Enter — Open details',
+    tab !== 'cohorts' && scrolls && '↑/↓ — Scroll',
     ...proteinReview.shortcuts,
     supportsAssessmentRefresh(manifest) && (!annotationTransfer || annotationTab === 'run') && 'r — Refresh assessment',
     scrolls && 'PageUp/PageDown (or fn + ↑/↓) — Page',
@@ -890,21 +883,6 @@ export function RunResultsScreen({
               configuration={loaded.configuration}
               runDirectory={runDirectory}
               pathExists={pathExists}
-              onOpenOverview={destination => {
-                if (destination.tab === 'proteins') {
-                  proteinReview.openFilter(destination.filter);
-                }
-                setAnnotationTab(destination.tab);
-                setScrollOffsets(current => ({
-                  ...current,
-                  results: 0,
-                }));
-              }}
-              overviewIndex={overviewIndex}
-              onSelectOverview={(index, line) => {
-                setOverviewIndex(index);
-                revealLine(line);
-              }}
               onRevealList={() => setScrollOffsets(current => ({
                 ...current,
                 results: Number.MAX_SAFE_INTEGER,

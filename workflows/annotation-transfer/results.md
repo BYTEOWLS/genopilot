@@ -6,14 +6,13 @@ Resolved remote inputs remain imported. Their per-file provenance records the pi
 
 ## Overview
 
-Overview summarizes the run and provides routes into the evidence:
+Overview summarizes the run; ↑/↓ and PageUp/PageDown scroll it. The other tabs hold the evidence:
 
 - **Run outcome:** a table of reference genome, reference annotation, and target genome, with Input, SourceDB, and Name. The Name column uses the remaining terminal width and wraps long values. SourceDB is the saved provider or Local file; Name is the saved accession identifier or local path, not a newly looked-up organism name. Execution failures, missing evidence, and a warning against using structurally invalid annotations stay visible. Saved completion status is on Run Details; structural status and counts are on Validation.
 - **Transfer outcome:** mapped reference features out of the selected set, unmapped features, and additional target copies across reference features. Additional copies do not increase mapping coverage.
 - **Protein outcome:** sequence-verified exact matches, near matches, genes needing review, and unverified evidence, with shares of all assessed reference coding genes. Older assessments without sequence-backed groups require explicit refresh. Only primary copies are rated. Predicted protein similarity is not biological validation.
-- **Where to look next:** select transfer details, all assessed coding genes, a protein review reason, or structural findings. ↑/↓ selects an investigation; Enter opens its destination. PageUp/PageDown scrolls the whole overview so the summary stays accessible on short terminals. Selection brings the active finding into view. Protein destinations apply the selected filter; Enter on a gene opens details and sequence comparisons. Genome inspection is available from Proteins.
 
-Review reasons overlap and must not be added together. *Needs review* means automatically flagged, not unfinished human review. Zero findings remain selectable. Raw report paths are on Files; whole-target unresolved-base totals are secondary context on Model Evidence.
+Review reasons overlap and must not be added together. *Needs review* means automatically flagged, not unfinished human review. Raw report paths are on Files; whole-target unresolved-base totals are secondary context on Model Evidence.
 
 ### Input terminology
 

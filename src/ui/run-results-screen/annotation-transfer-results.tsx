@@ -1,7 +1,7 @@
 import React, {useMemo, useState} from 'react';
 import type {AnnotationTransferConfiguration} from '../../workflows/annotation-transfer/configuration.js';
 import {annotationTransferInputFiles, type AnnotationTransferInputFiles} from '../../workflows/annotation-transfer/input-files.js';
-import {AnnotationTransferOverview, type AnnotationOverviewDestination} from './annotation-transfer-overview.js';
+import {AnnotationTransferOverview} from './annotation-transfer-overview.js';
 import {SelectableTable} from '../components/selectable-list.js';
 import {Section} from '../components/section.js';
 import {Box} from 'ink';
@@ -183,9 +183,6 @@ export function AnnotationTransferResults({
   configuration,
   runDirectory,
   pathExists,
-  onOpenOverview,
-  overviewIndex,
-  onSelectOverview,
   onRevealList,
   filesHeader,
   filesFooter,
@@ -202,9 +199,6 @@ export function AnnotationTransferResults({
   configuration: AnnotationTransferConfiguration;
   runDirectory: string;
   pathExists: (path: string) => boolean;
-  onOpenOverview: (destination: AnnotationOverviewDestination) => void;
-  overviewIndex: number;
-  onSelectOverview: (index: number, line: number) => void;
   onRevealList: () => void;
   /** The run directory, shown above the reports. */
   filesHeader: React.ReactNode;
@@ -233,11 +227,6 @@ export function AnnotationTransferResults({
           result={result}
           configuration={configuration}
           outcome={overviewHeader}
-          visibleRows={visibleRows}
-          inputActive={inputActive}
-          onOpen={onOpenOverview}
-          selectedIndex={overviewIndex}
-          onSelect={onSelectOverview}
         />
       ) : null}
       {tab === 'files' ? (

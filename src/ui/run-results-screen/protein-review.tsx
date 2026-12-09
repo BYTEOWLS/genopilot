@@ -214,11 +214,6 @@ export function useProteinReview({result, active, readGenes = readReviewGenes}: 
     selected,
     select,
     filter,
-    openFilter: (next: ProteinFilter): void => {
-      setFilter(next);
-      setIndex(0);
-      setDetail(false);
-    },
     /** Whether the tab shows a list the arrow keys move through, rather than scrolled content. */
     listing,
     shortcuts,
