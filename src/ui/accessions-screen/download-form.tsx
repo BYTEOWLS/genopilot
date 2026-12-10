@@ -66,7 +66,9 @@ export function DownloadForm({registry, settings, outputRoot, inputActive, exist
   const missing = provider && secrets ? missingProviderFields(provider, secrets) : [];
   // A searching provider's button searches; only selected results reach review.
   const primary = provider?.search && !existing ? 'search' : 'download';
-  const actions = ['id', ...(provider?.sites && !existing ? ['site'] : []), ...(missing.length ? ['configure'] : []), ...(provider?.browse ? ['browse'] : []), primary];
+  // Form rows, then the button line: the primary button and, while credentials are missing, Configure provider.
+  const rowActions = ['id', ...(provider?.sites && !existing ? ['site'] : []), ...(provider?.browse ? ['browse'] : [])];
+  const actions = [...rowActions, primary, ...(missing.length ? ['configure'] : [])];
   useEffect(() => setSelected(value => Math.min(value, actions.length - 1)), [actions.length]);
   const typing = stage === 'form' && selected === 0 && !existing;
   useHomeSuspension(showHelp ? undefined : busy ? 'busy' : typing ? 'typing' : undefined);
@@ -216,14 +218,21 @@ export function DownloadForm({registry, settings, outputRoot, inputActive, exist
   }
   return <EditPage title={`Download from ${provider?.label ?? 'provider'}`} description={provider?.description}
     shortcuts={['Tab/↑/↓ — Field', !typing && '? — Help', typing && primary === 'search' && 'Enter — Search', selected > 0 && 'Enter — Activate']} back={busy ? 'Cancel download' : 'Cancel'}
-    saveLabel={primary === 'search' ? 'Search' : 'Review genome'} saveSelected={selected === actions.length - 1} saving={busy}
-    savingLabel={primary === 'search' ? 'Searching…' : 'Looking up genome…'} problems={problems}>
+    saveLabel={primary === 'search' ? 'Search' : 'Review genome'} saveSelected={actions[selected] === primary} saving={busy}
+    savingLabel={primary === 'search' ? 'Searching…' : 'Looking up genome…'} problems={problems}
+    actions={missing.length && !busy ? [{
+      id: 'configure',
+      label: 'Configure provider',
+    }] : []}
+    selectedAction={actions[selected] === 'configure' ? 'configure' : undefined}
+    onSelectAction={action => setSelected(actions.indexOf(action === 'save' ? primary : action))}
+    inputActive={inputActive && !busy}>
     <Section title="Genome selection" marginTop={0}>
       <TextField label={primary === 'search' ? 'Search query' : 'Identifier'} required selected={selected === 0} editable={!existing} inputActive={inputActive && !busy}
         defaultValue={id} displayValue={id} onChange={setId} />
-      <ParameterList rows={actions.slice(1, -1).map(action => ({id: action,
-        label: action === 'site' ? 'Site' : action === 'configure' ? 'Configure provider' : 'Browse',
-        value: action === 'site' ? [selectedSite?.label, selectedSite?.description].filter(Boolean).join(' · ') : action === 'configure' ? 'Open Manage Tools' : 'Request results', choice: true,
+      <ParameterList rows={rowActions.slice(1).map(action => ({id: action,
+        label: action === 'site' ? 'Site' : 'Browse',
+        value: action === 'site' ? [selectedSite?.label, selectedSite?.description].filter(Boolean).join(' · ') : 'Request results', choice: true,
       }))} selectedId={actions[selected]} inputActive={inputActive && !busy} />
     </Section>
     {missing.length > 0 ? <Alert variant="warning">Required credentials are missing. Configure this provider before accessing remote files.</Alert> : null}

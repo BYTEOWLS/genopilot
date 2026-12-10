@@ -86,12 +86,12 @@ test('the catalog selector uses the same registry; missing required credentials 
   const alertConfig = defaultTheme.components.Alert!.config as (props: {variant: string}) => {icon: string};
   assert.ok(screen.output.output.includes(alertConfig({variant: 'warning'}).icon));
   await screen.press('synthetic-id');
-  // ID, configure, then download.
-  await screen.press('\x1b[A');
+  // ID, then the download and configure buttons on one line.
+  await screen.press('\x1b[B');
   await screen.press('\r');
   assert.equal(records, 0);
   assert.equal(remote, 0);
-  await screen.press('\x1b[A');
+  await screen.press('\x1b[C');
   await screen.press('\r');
   assert.deepEqual(configured, ['third']);
 });

@@ -52,7 +52,7 @@ Saved workflow configurations now use schema 2. Older configurations are rejecte
 
 ## Provider settings
 
-**Manage tooling → Accession Providers** lists registered providers and their setup status. The download form has no Provider access section or optional-key notice. Only missing required credentials show a warning alert and a **Configure provider** action. NCBI's optional key is managed through Manage tooling; the catalog list has no provider-configuration shortcut. Escape returns through the provider list to the catalog, preserving its selection and draft. Returning rechecks settings but never starts a download automatically.
+**Manage tooling → Accession Providers** lists registered providers and their setup status. The download form has no Provider access section or optional-key notice. Only missing required credentials show a warning alert and a **Configure provider** button beside the search or review button. NCBI's optional key is managed through Manage tooling; the catalog list has no provider-configuration shortcut. Escape returns through the provider list to the catalog, preserving its selection and draft. Returning rechecks settings but never starts a download automatically.
 
 VEuPathDB requires a personal API key from its site's profile **Web Service Access** tab. The same key serves all supported component sites; site selection is not a credential setting. Requests use the key as a Bearer header, never in a URL.
 
