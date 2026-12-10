@@ -66,6 +66,17 @@ The independent support workflow writes the reviewed annotation, as it prepares 
 
 The raw LiftOn GFF3 and its output directory never change.
 
+## Adopted verdicts
+
+The same reference is often transferred onto several targets, and most genes are identical in them. A gene reviewed in one run need not be reviewed again in another: from a [gene comparison](../../releases/0.0.4/06_transfer_gene_comparison.md) of the two runs, an explicit bulk action adopts the source run's verdicts into the target run's next decision.
+
+- A gene is eligible when it is on the target run's review list, its CDS and protein are identical to the source run's, its primary placement is unchanged, and the source run's latest decision has a verdict for it. Other genes stay unmarked: nothing is skipped without a verdict behind it.
+- A gene that already has a verdict in the target run is never overwritten; it is counted and shown as conflicting.
+- Adoption needs an exported comparison record; the action exports one first when none exists.
+- Before saving, the action shows how many genes are eligible, adopted, conflicting, and skipped. Each adopted verdict records the source run and the checksums of the source decision and the comparison record (`comparison.json`). The review list shows it as adopted, and the researcher can override it.
+- A source decision or comparison record that no longer matches its checksum is reported as stale, as a decision made on an earlier rating is.
+- Adopted verdicts enter the reviewed GFF3 like any other verdict. Candidate-model choices are not adopted, and runs with different references never exchange verdicts.
+
 ## Review view
 
 The decision extends the [review view](../completed/annotation-review/concept.md#review-view):

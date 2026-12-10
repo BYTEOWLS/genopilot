@@ -2,7 +2,7 @@
 
 ## Goal
 
-Download and inspect genomes from the catalog, transparently prepare VEuPathDB annotations, reuse verified inputs in workflows, assess annotation-transfer results without hiding degraded execution or overstating protein matches, and mark the genes that remain for review.
+Download and inspect genomes from the catalog, transparently prepare VEuPathDB annotations, reuse verified inputs in workflows, assess annotation-transfer results without hiding degraded execution or overstating protein matches, compare transfer runs, and mark the genes that remain for review once across compared runs.
 
 ## Scope
 
@@ -10,6 +10,9 @@ Download and inspect genomes from the catalog, transparently prepare VEuPathDB a
 - [ ] [Trustworthy annotation-transfer assessment](02_annotation_transfer_assessment.md).
 - [x] [Site-specific VEuPathDB annotation preparation](done_03_veupathdb_gff3_normalization.md).
 - [ ] [Annotation review marking](04_annotation_review_marking.md).
+- [ ] [Annotation-transfer run comparison](05_transfer_run_comparison.md).
+- [ ] [Annotation-transfer gene comparison](06_transfer_gene_comparison.md).
+- [ ] [Review verdict adoption](07_review_verdict_adoption.md).
 
 Status: in progress. Catalog review, metadata-only saving, provider-declared artifact selection, download progress, and provider setup UI are implemented. Both workflows now use the packaged Node/Python bridge, with schema-2 provider references, role-specific cross-root snapshots, protected copying, and provider provenance; the Datasets CLI is removed. Installed-package resolver checks pass without Node on PATH. Both workflows' offline cross-root reuse checks pass through the pinned Snakemake runtime. Same-genome reference/target resolution is serialized by Snakemake without adding a dependency between the jobs. Live NCBI cache-miss downloads and subsequent reuse pass for reference, target, and backbone roles through direct Snakemake. Provider-independent bundled-resolver tests cover the same roles with two synthetic providers. VEuPathDB catalog discovery, supported-site selection, all five whole-genome artifacts, and authenticated current/historical downloads are implemented. The packaged resolver and pinned-Snakemake offline reuse work for both providers. Both guided workflow forms now use selection-only catalog fields and preserve provider references through previous-run prefill, review, and saving. Downloaded genomic FASTA is required before selection, with all role-required files in one verified copy before saving; typed workflow identifiers are removed. Required verification passes. Task 01 is complete at the researcher’s request, without repeating visual browser smoke (browser-specific tests remain parked); release preparation is tracked below. See the detail file's implementation progress.
 
@@ -25,8 +28,10 @@ NCBI also exposes independently selectable protein FASTA, with verified protein-
 6. Provider help is packaged and available from global Help and contextual provider/catalog actions, including key setup, website links, and exact discovery/search scope. The registry is exported as `accessionSources`.
 7. Deliver [annotation-transfer execution health, sequence-backed protein assessment, and explicit assessment-only refresh](02_annotation_transfer_assessment.md) in that task's delivery order.
 8. Deliver [site-specific VEuPathDB annotation preparation](done_03_veupathdb_gff3_normalization.md): targeted feature/biotype normalization, retained originals, transparent reporting, and fresh-run verification. No feature-types file integration or migration.
-9. Deliver [annotation review marking](04_annotation_review_marking.md) on the review list task 02 produces.
-10. Run final release verification before release preparation.
+9. Deliver the [annotation-transfer run comparison](05_transfer_run_comparison.md), then the [gene comparison](06_transfer_gene_comparison.md); both need task 02's assessment.
+10. Deliver [annotation review marking](04_annotation_review_marking.md) on the review list task 02 produces.
+11. Deliver [review verdict adoption](07_review_verdict_adoption.md) on marking and the gene comparison.
+12. Run final release verification before release preparation.
 
 Task 03 is complete: all supported sites explicitly select automatic annotation preparation, with retained originals, per-artifact evidence, and separate notices. Synthetic, packaged/offline resolver, authenticated FungiDB, and fresh self-transfer checks pass. The fresh transfer remains completed with warnings and sequence-review findings; see the task's verification evidence. Other sites' normalization is not live-verified.
 

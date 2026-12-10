@@ -105,6 +105,7 @@ In plan mode, discuss the approach in plain text first; call ExitPlanMode only w
 
 ### Concepts
 
+- Plan in release tasks by default. Create a concept only for a design that spans releases, is not yet scheduled, or defines a contract between features. A feature delivered within one release needs only its release task; its lasting contract goes into the documentation the delivery updates (the workflow's `README.md` and `results.md`, `docs/`), which stays authoritative after delivery.
 - Read `resources/concepts/README.md`, the owning concept, and its tasks before work; follow existing step order.
 - Use `resources/concepts/<name>/{concept,tasks}.md`; completed folders live under `completed/`. Omit `tasks.md` only when there is no tracked work.
 - `concept.md`: durable ownership, contracts, scientific boundaries, invariants; current design, not history. `tasks.md`: ordered checkboxes, temporary details, implementation decisions, and links to supporting step files. State rules once; link rather than duplicate.

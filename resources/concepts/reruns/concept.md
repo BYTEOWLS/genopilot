@@ -30,7 +30,7 @@ The following capabilities are unscheduled; see [later.md](../../later.md#reruns
 - **Link to the source:** a new run created this way records the run it was derived from in its configuration and provenance, so the two can be found and compared together.
 - **Reuse across runs:** a new run could reuse the source run's unchanged upstream artifacts, for example the alignments when only calling thresholds changed, instead of computing them again. This needs compatibility rules per stage (the backbone, reads, and parameters each artifact depends on), checksum verification, and the `cached` origin in provenance, never timestamp manipulation.
 - **Forced recompute of selected isolates:** redo chosen isolates although their results are current, for example after replacing a read file with a corrected copy of the same name. There is no use case yet.
-- **Comparison view:** show two runs or iterations side by side, such as changed consensus bases, unresolved sites, and per-isolate callability.
+- **Comparison view:** show two runs or iterations side by side, such as changed consensus bases, unresolved sites, and per-isolate callability. Annotation-transfer runs are compared by [release 0.0.4 task 05](../../releases/0.0.4/05_transfer_run_comparison.md); this item covers the remaining workflows.
 
 ## Acceptance
 

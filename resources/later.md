@@ -8,7 +8,7 @@ The current document and genome views are sufficient for the next release. Colle
 
 ## Reruns of existing runs
 
-A rerun action on existing runs, a link from a new run to the run it came from, reusing a source run's unchanged artifacts, forced recomputes of selected isolates, and a comparison view are designed in the [reruns concept](concepts/reruns/concept.md). Its implemented basics are recorded in consensus Tasks 5.1 and 5.3; the rest waits for a concrete use case.
+A rerun action on existing runs, a link from a new run to the run it came from, reusing a source run's unchanged artifacts, forced recomputes of selected isolates, and a comparison view are designed in the [reruns concept](concepts/reruns/concept.md). Its implemented basics are recorded in consensus Tasks 5.1 and 5.3; the rest waits for a concrete use case. Comparing annotation-transfer runs is scheduled in [release 0.0.4](releases/0.0.4/05_transfer_run_comparison.md).
 
 ## Cohort decision preview
 
@@ -45,7 +45,7 @@ Follow-ups to [annotation sequence comparison](concepts/completed/annotation-seq
 
 ## Comparing LiftOn GFF3 files
 
-LiftOn outputs for two assemblies of the same genome, such as an initial assembly and a later consensus, are retained but do not require semantic comparison in the first implementation. A later comparison should match features by stable transformed IDs rather than line-by-line text comparison.
+LiftOn outputs for two assemblies of the same genome, such as an initial assembly and a later consensus, are retained but do not require semantic comparison in the first implementation. Per-gene sequence and rating comparison between runs, including mapping changes, is scheduled in [release 0.0.4](releases/0.0.4/06_transfer_gene_comparison.md); coordinate shifts, exon or transcript structure changes, and duplicated, split, or merged candidates below stay deferred. A later comparison should match features by stable transformed IDs rather than line-by-line text comparison.
 
 Potential classifications include:
 
@@ -538,7 +538,7 @@ Never define a reproducible merge as whichever datasets currently carry a label.
 
 ## Advanced comparative genomics
 
-A comparison workflow needs its own concept first. Its first contract should define only the compatibility fields needed to compare two runs (input checksums, workflow and tool versions, effective scientific parameters, and standardized metrics) and then add its manifest; browser visualization is deferred.
+A comparison workflow needs its own concept first. Its first contract should define only the compatibility fields needed to compare two runs (input checksums, workflow and tool versions, effective scientific parameters, and standardized metrics) and then add its manifest; browser visualization is deferred. Comparing annotation-transfer runs needs no concept; it is scheduled in [release 0.0.4](releases/0.0.4/05_transfer_run_comparison.md).
 
 The first comparison remains intentionally small. Possible later analyses include:
 

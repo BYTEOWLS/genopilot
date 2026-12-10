@@ -12,7 +12,7 @@ After the last required step, retain the folder under `completed/` and update al
 |---|---|---|---|
 | [AI-assisted interpretation](ai-interpretation/concept.md) | not started | — | [Tasks](ai-interpretation/tasks.md); deferred |
 | [Annotation formats](annotation-formats/concept.md) | not started | — | [Tasks](annotation-formats/tasks.md) |
-| [Annotation review decision](annotation-review-decision/concept.md) | not started | 0.0.4 (marking) | [Tasks](annotation-review-decision/tasks.md) |
+| [Annotation review decision](annotation-review-decision/concept.md) | not started | 0.0.4 (marking, verdict adoption) | [Tasks](annotation-review-decision/tasks.md) |
 | [Browser view follow-up](browser-view-follow-up/concept.md) | not started | — | [Tasks](browser-view-follow-up/tasks.md); deferred, browser tests remain parked |
 | [INSDC submission](insdc-submission/concept.md) | not started | — | [Tasks](insdc-submission/tasks.md); read preparation depends on sequencing read sets |
 | [JBrowse genome workspace](jbrowse-migration/concept.md) | not started | — | [Tasks](jbrowse-migration/tasks.md); IGV replacement, host choice, cross-genome comparison, circular overview, Apollo exploration |
