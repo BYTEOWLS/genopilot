@@ -61,7 +61,7 @@ function mitochondrialSummary(filter: unknown): string | undefined {
   if (sequences.length > 3) {
     excluded += `; ${sequences.length - 3} more in genome.json`;
   }
-  const lines = ['Mitochondrial exclusion', `• Excluded sequences: ${excluded}.`];
+  const lines = ['Preparations', '', 'Mitochondrial exclusion', `• Excluded sequences: ${excluded}.`];
   if (filter.originals.gff3 && typeof filter.removed_features === 'number') {
     lines.push(`• Removed ${filter.removed_features} GFF3 features because they belong to the excluded mitochondrial sequences.`);
   }

@@ -51,6 +51,8 @@ export type GenomeSequence = {name: string; length: number};
 export type GenomeTrack = {
   id: string;
   name: string;
+  /** One or two sentences under the name in the track chooser, such as where the file comes from. */
+  description?: string;
   kind: 'annotation' | 'alignment' | 'variant';
   format: 'gff3' | 'bed' | 'bam' | 'vcf';
   index?: string;

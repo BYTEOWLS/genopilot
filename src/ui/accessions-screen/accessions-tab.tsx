@@ -18,6 +18,8 @@ import {
   type LoadedAccessionCatalog,
   type AccessionCatalogUpdater,
   accessionGenomeView,
+  defaultFileKinds,
+  type FileKind,
 } from '../../accessions/api.js';
 import {Box, Text, useInput} from 'ink';
 import {Alert, ConfirmInput} from '@inkjs/ui';
@@ -62,6 +64,15 @@ function downloadMessage(genome: VerifiedGenome, registry: GenomeProviderRegistr
     text: `${text}\n\n${summary}`,
     variant,
   };
+}
+
+/** A refresh fetches the file types already cached, or the review defaults when nothing is. */
+function refreshKinds(entry: AccessionEntry, offered: readonly FileKind[]): FileKind[] {
+  const cached = offered.filter(kind => entry.cached_copies.some(copy => copy[`${kind}_sha256`]));
+  if (cached.length > 0) {
+    return cached;
+  }
+  return offered.filter(kind => defaultFileKinds.includes(kind));
 }
 
 function errorMessage(error: unknown): string {
@@ -222,7 +233,7 @@ export function AccessionsTab({
       }
       const genome = await (download ?? resolveGenomeCache)({
         reference: {source: entry.source, id: entry.id, parameters: entry.parameters},
-        kinds: provider.artifacts.map(artifact => artifact.kind), root: defaultRoot, mode: 'refresh',
+        kinds: refreshKinds(entry, provider.artifacts.map(artifact => artifact.kind)), root: defaultRoot, mode: 'refresh',
       }, {signal, secrets, onProgress: setDownloadProgress}, registry);
       signal.throwIfAborted();
       const next = await updateCatalog(loaded.revision, latest => {

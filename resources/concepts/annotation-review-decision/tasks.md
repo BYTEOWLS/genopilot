@@ -5,4 +5,6 @@
 ## Work
 
 1. [ ] Kickoff: answer the [open questions](concept.md#open-questions) with the review view on a new representative transfer.
-2. [ ] Review decision: the review form with `v`, `decisions/review-<n>.yaml`, the review rules, the reviewed GFF3 and its validation, provenance, and the reviewed track and saved verdicts in the view, with tests for every verdict, a candidate replacement, an unchanged raw GFF3, and a decision made on an earlier rating.
+2. [ ] Marking ([release 0.0.4](../../releases/0.0.4/04_annotation_review_marking.md)): the review form on the result screen with *confirmed*, *rejected*, and *needs correction*, a note per gene, `decisions/review-<n>.yaml` with its checksums and the earlier-rating report, verdicts in the review list and on the browser's item card, `v` from the form, and the external-editor suggestions in the result help. Tests for every verdict, a changed review list, and a decision made on an earlier rating.
+3. [ ] Reviewed GFF3: the support-workflow request started by saving a decision, the review rules, `annotation.reviewed.gff3`, `review.tsv`, validation, provenance, and the hidden reviewed track. Tests for every verdict and an unchanged raw GFF3.
+4. [ ] Candidate choice: *corrected* with a Liftoff or miniprot model from `lifton_output/`, after the kickoff shows they can be matched to the transferred gene; identifier mapping and validation. Tests for a candidate replacement and an unmatched candidate.

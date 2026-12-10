@@ -42,6 +42,6 @@ export {
 } from './catalog.js';
 export { missingProviderFields, type GenomeProviderRegistry } from './provider/provider.js';
 export { accessionGenomeView } from './views.js';
-export type { FileKind } from './provider/artifacts.js';
+export { defaultFileKinds, type FileKind } from './provider/artifacts.js';
 export { genomeSelection, selectedGenome } from './selection.js';
 export type { GenomeMetadata } from './metadata.js';

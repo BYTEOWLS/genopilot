@@ -307,7 +307,7 @@ for (const annotation of ['available', 'unavailable'] as const) {
       downloads += 1;
       assert.deepEqual(request, {
         reference: {source: 'ncbi', id: accession, parameters: {}},
-        kinds: ncbiProvider.artifacts.map(artifact => artifact.kind), root: '/project/runs', mode: 'refresh',
+        kinds: ['fasta', 'gff3'], root: '/project/runs', mode: 'refresh',
       });
       context.onProgress?.({phase: 'downloading', bytes: 1024, total: 4096});
       await transfer;
@@ -339,6 +339,26 @@ for (const annotation of ['available', 'unavailable'] as const) {
   assert.deepEqual(screen.catalog.accessions[0]?.metadata, facts);
   });
 }
+
+test('editor refresh fetches only the file types already cached', async context => {
+  let kinds: readonly string[] | undefined;
+  const screen = renderScreen(context, {
+    copies: [{...copy(accession, '/project/runs', 'verified'), proteins_sha256: checksum}],
+    download: async request => {
+      kinds = request.kinds;
+      return {reference: request.reference, metadata: null, facts: {}, downloaded: true, annotation: 'not-requested'};
+    },
+  });
+  await ready(screen);
+  await waitFor(() => screen.catalog.accessions[0]?.cached_copies[0]?.proteins_sha256 === checksum, 'cache recorded');
+  await press(screen.input, ENTER);
+  await press(screen.input, TAB);
+  await press(screen.input, TAB);
+  await press(screen.input, TAB);
+  await press(screen.input, ENTER);
+  await waitFor(() => kinds !== undefined, 'refresh requested');
+  assert.deepEqual(kinds, ['fasta', 'proteins']);
+});
 
 test('records verified caches on open and shows damaged copies without trusting them', async context => {
   const screen = renderScreen(context, {

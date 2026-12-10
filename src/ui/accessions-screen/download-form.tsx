@@ -10,6 +10,7 @@ import {
   type AccessionReference,
   type GenomeDownloadProgress,
   type FileKind,
+  defaultFileKinds,
   resolveGenomeCache,
   type GenomeCacheRequest,
   type VerifiedGenome,
@@ -115,7 +116,7 @@ export function DownloadForm({registry, settings, outputRoot, inputActive, exist
           abort.signal.throwIfAborted();
           provider.validateMetadata(metadata);
           setReview({...canonical, metadata, cached_copies: []});
-          setKinds(provider.artifacts.map(artifact => artifact.kind));
+          setKinds(provider.artifacts.map(artifact => artifact.kind).filter(kind => defaultFileKinds.includes(kind)));
           setStage('review');
           return;
         }

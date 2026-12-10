@@ -745,6 +745,7 @@ export function GenomePanel({view, load = loadGenomeLibrary, select}: {view: Gen
               <div className="genome-track-text">
                 {/* The switch shows whether the track is drawn; only states it cannot show are written out. */}
                 <label htmlFor={`genome-track-${track.id}`}>{trackName(track)}</label>
+                {track.description ? <Text size="xs" c="dimmed">{track.description}</Text> : null}
                 {track.size !== undefined || tracks[track.id]?.state === 'loading' || tracks[track.id]?.state === 'failed' ? <Text component="span" size="xs" c="dimmed">
                   {[track.size === undefined ? '' : track.size === 0 ? 'empty file: nothing to show' : `${(track.size / 1024 / 1024).toFixed(1)} MiB`, tracks[track.id]?.state === 'loading' || tracks[track.id]?.state === 'failed' ? tracks[track.id]?.state : ''].filter(Boolean).join(' · ')}
                 </Text> : null}

@@ -43,11 +43,13 @@ Per gene on the review list, drafted and saved in the CLI's review form; the bro
 
 A gene without a verdict stays as transferred and is reported as not reviewed. Only genes on the review list take a verdict.
 
+For *needs correction*, the workflow's result help suggests external editors that read and write GFF3 with the genome, each linked to its website: [Artemis](https://www.sanger.ac.uk/tool/artemis/), [UGENE](https://ugene.net/), [Apollo](https://github.com/GMOD/Apollo3) (needs a server), and [Geneious Prime](https://www.geneious.com/) (commercial). Bringing the corrected gene back is the [deferred import](#deferred).
+
 The list can change after a decision was saved, such as when a new threshold rewrites `feature-transfer.tsv`. The review form starts from the latest decision against the current table: verdicts of genes still listed are kept, newly listed genes have none, and genes no longer listed are shown as such with their verdicts, never dropped silently. Saving keeps or removes each of them as the researcher chooses, and the review rules apply only what the saved decision holds, so a decision whose table checksum no longer matches is reported as made on an earlier rating.
 
 ## Choosing a candidate model
 
-LiftOn builds up to three structures per gene: the Liftoff model, lifted from the reference's DNA; the miniprot model, from the reference protein aligned to the target; and its own chained combination. It keeps one in its GFF3 and the others stay in its output directory. When the kept one is wrong but another fits the evidence, the researcher chooses that one: *corrected, use the miniprot model*. This is a choice among models that exist, like a vote, not an edit: no coordinate is typed in, and the chosen model is copied as LiftOn wrote it.
+LiftOn builds up to three structures per gene: the Liftoff model, lifted from the reference's DNA; the miniprot model, from the reference protein aligned to the target; and its own chained combination. It keeps one in its GFF3 and the others stay in its output directory. When the kept one is wrong but another fits the evidence, the researcher chooses that one: *corrected, use the miniprot model*. This is a choice among models that exist, like a vote, not an edit: no coordinate is typed in, and the chosen model is copied as LiftOn wrote it. The candidates come from the `liftoff/` and `miniprot/` intermediates the transfer run keeps in `results/annotation/lifton_output/`; choosing one never reruns the transfer.
 
 The reviewed GFF3 keeps the transferred gene's `ID` and the reference's attributes, and takes the exons and CDS from the chosen candidate. The candidate's identifiers are mapped to the transferred gene's, and the result passes the same structural validation as LiftOn's GFF3.
 
@@ -55,7 +57,7 @@ The reviewed GFF3 keeps the transferred gene's `ID` and the reference's attribut
 
 A decision is saved as `decisions/review-<n>.yaml`, numbered from 1. Each one is complete, starting from the previous one in the review form, so the latest decision alone describes the review; earlier ones stay as history. It records, per gene, the verdict, the chosen candidate, the note, the reviewer, and the time, and it names the checksums of the raw LiftOn GFF3 and of the `feature-transfer.tsv` it was made on.
 
-Snakemake writes the reviewed annotation by asking for its provenance record, as cohort iterations do. It reruns only the review rules and reuses everything else:
+The independent support workflow writes the reviewed annotation, as it prepares [sequence comparisons](../completed/annotation-sequence-comparison/concept.md): saving a decision starts its support request, with its own events, logs, and provenance, and the transfer run never reruns. It writes:
 
 - `results/review/review-<n>/annotation.reviewed.gff3`: the transferred annotation with the verdicts applied: rejected genes left out, corrected genes replaced, and every reviewed gene marked with `genopilot_review=<verdict>`.
 - `results/review/review-<n>/review.tsv`: every gene on the review list with its reasons, verdict, chosen candidate, and note.

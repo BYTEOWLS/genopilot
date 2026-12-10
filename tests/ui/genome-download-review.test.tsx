@@ -35,21 +35,23 @@ function mount(context: TestContext, lookup: (context: ProviderContext) => Promi
   let downloads = 0;
   let completed = false;
   let cancelled = false;
+  let kinds: readonly string[] = [];
   const input = new Input();
   const output = new Output();
   const registry = new GenomeProviderRegistry([{...ncbiProvider, lookupMetadata: async (_reference, context) => lookup(context)}]);
   const app = render(<DownloadForm registry={registry} settings={{read: async () => ({}), save: async () => {}, clear: async () => {}}}
     outputRoot="/synthetic/runs" existing={reference} inputActive onRecord={async entry => { await options.save?.(entry); records++; entries.push(entry); }}
     onComplete={() => { completed = true; }} onCancel={() => { cancelled = true; }} onConfigure={() => {}}
-    download={async (_request, context) => {
+    download={async (request, context) => {
       downloads++;
+      kinds = request.kinds;
       await options.transfer?.(context);
       return {reference, fasta: '/synthetic.fna', fasta_sha256: 'a'.repeat(64), facts: {}, metadata, annotation: 'unavailable', downloaded: true};
     }} />, {stdin: input, stdout: output, stderr: output, interactive: true, exitOnCtrlC: false, patchConsole: false});
   context.after(() => app.unmount());
   return {input, output, app, entries,
     press: async (key: string) => { await pressKey(input, key); await rendered(app); },
-    get records() { return records; }, get downloads() { return downloads; },
+    get records() { return records; }, get downloads() { return downloads; }, get kinds() { return kinds; },
     get completed() { return completed; }, get cancelled() { return cancelled; },
   };
 }
@@ -82,6 +84,7 @@ test('a metadata failure cannot download; retry shows metadata and waits for exp
   await screen.press('\r');
   await waitFor(() => screen.completed, 'confirmed download');
   assert.equal(screen.downloads, 1);
+  assert.deepEqual(screen.kinds, ['fasta', 'gff3'], 'only genomic files start checked');
   assert.equal(screen.records, 1);
   assert.equal(lookups, 2, 'confirmation uses the reviewed reference, without another lookup');
 });

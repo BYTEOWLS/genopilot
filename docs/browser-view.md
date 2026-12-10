@@ -12,7 +12,7 @@ Opening another document page with `v` replaces the browser's view. Closing the 
 
 ## Genome views
 
-Select a verified cached accession under Manage accessions and press `v` to view its sequence and available annotation. GenoPilot checks the recorded checksums again before opening; conflicting or damaged copies cannot be viewed. It does not download an accession just to display it.
+Select a verified cached accession under Manage accessions and press `v` to view its sequence and annotation, including the untouched provider annotation kept beside a prepared one. When mitochondrial sequences were excluded, the view uses the untouched provider FASTA so both annotations fit; workflows still use the genome without them; hide any track in the track chooser. Protein, transcript, and CDS FASTA have no genome coordinates and are not shown. GenoPilot checks the recorded checksums again before opening; conflicting or damaged copies cannot be viewed. It does not download an accession just to display it.
 
 Run-result screens can also offer genome views through the same `v` shortcut when their reference and provenance are available; each workflow's result help explains its entry points and coordinate system.
 

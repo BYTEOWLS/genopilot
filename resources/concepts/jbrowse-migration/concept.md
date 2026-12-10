@@ -2,7 +2,7 @@
 
 ## Goal
 
-Replace IGV.js with `@jbrowse/react-linear-genome-view2` as GenoPilot's embedded linear genome viewer. Prefer supported TypeScript, React, and plugin interfaces over patches to viewer internals. Explore Apollo annotation editing and a circular overview without making either a prerequisite for the read-only migration.
+Replace IGV.js with an embedded JBrowse 2 product as GenoPilot's genome viewer. Prefer supported TypeScript, React, and plugin interfaces over patches to viewer internals. Explore Apollo annotation editing, cross-genome comparison, and a circular overview without making any of them a prerequisite for the read-only migration.
 
 This is planned work, not an implemented capability or a release commitment. The [completed browser design](../completed/browser-view/concept.md) describes the current implementation; this concept owns its viewer replacement. General browser follow-ups remain in their [own concept](../browser-view-follow-up/concept.md).
 
@@ -32,6 +32,20 @@ Parity means equivalent scientific information and usable interactions, not repr
 Bundle all code, fonts, workers, and plugin assets locally; no CDN, remote plugin loader, telemetry, or external data request. Preserve the loopback/token/Origin/Host boundary and same-origin CSP. Determine the minimum worker/style CSP requirements rather than broadly relaxing it. Load genome assets only when needed, and release workers, subscriptions, and models on view replacement or shutdown.
 
 Measure bundle size, startup, memory, and navigation on small synthetic fixtures and a representative larger local genome. Do not commit private evaluation data.
+
+## Host product choice
+
+The [linear component](https://www.npmjs.com/package/@jbrowse/react-linear-genome-view2) hosts one linear view of one assembly. Several needs exceed it and may require the embedded full application (believed to be `@jbrowse/react-app2`; confirm against a pinned release):
+
+- **Several assemblies in one session.** An accession with excluded mitochondrial sequences has a nuclear and an untouched FASTA; reference and target of an annotation transfer are separate genomes. IGV forces one reference per view, so the accession view currently opens the untouched FASTA.
+- **Cross-genome comparison.** Reviewing a transferred gene benefits from its reference locus and target locus next to each other with their alignment drawn between them, such as a linear synteny view fed by PAF.
+- **Apollo**, which targets the full application; its compatibility with the linear component is unverified.
+
+Decide the host in the feasibility step against all three needs, not only IGV parity. The read-only migration must not lock in a host that rules them out without recording that choice.
+
+## Cross-genome comparison investigation
+
+Prove the use case on a transfer run: select a review gene, show its reference and target loci side by side with both annotations, and draw the alignment between them. Determine which alignment the workflow must produce (for example a minimap2 PAF of the gene's region or the whole genome), whether LiftOn's own alignments can be retained, and its runtime and disk cost on a representative genome. Such an alignment is a workflow output with recorded versions and checksums, never computed by the browser. Keep the per-gene sequence comparison already in the CLI as the precise view; this adds genome context, not a second verdict.
 
 ## Embedded plugins and Apollo investigation
 

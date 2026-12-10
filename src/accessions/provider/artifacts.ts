@@ -7,6 +7,9 @@ export const artifactFiles = {
 } as const;
 export const fileKinds = Object.keys(artifactFiles) as FileKind[];
 
+/** Ticked in a new download review: the files workflows and the genome view use. */
+export const defaultFileKinds: readonly FileKind[] = ['fasta', 'gff3'];
+
 /** Downloadable artifact role; only genomic FASTA satisfies a genome requirement. */
 export type FileKind = keyof typeof artifactFiles;
 

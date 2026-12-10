@@ -151,10 +151,14 @@ test('provider-declared sites precede search and share inline artifact selection
     await press('\t');
     const frame = stripVTControlCharacters(output.output.split(/\x1b\[[GH]/).at(-1) ?? '').trimEnd();
     assert.ok(frame.split('\n').length <= output.rows, frame);
-    assert.match(frame.split('\n').find(line => line.startsWith('› ')) ?? '', /\[x\]/);
-    await press(' ');
+    // Only genomic FASTA and GFF3 start checked.
+    assert.match(frame.split('\n').find(line => line.startsWith('› ')) ?? '', index < 2 ? /\[x\]/ : /\[ \]/);
+    if (index < 2) {
+      await press(' ');
+    }
   }
-  await press('\t'); // CDS stays checked.
+  await press('\t');
+  await press(' '); // Check CDS.
   await press('\t'); // Download action.
   assert.equal(requested, undefined);
   await press('\r');

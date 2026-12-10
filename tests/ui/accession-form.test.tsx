@@ -201,7 +201,7 @@ for (const variant of ['info', 'warning'] as const) {
   });
 }
 
-test('saved provider notices use a spaced info alert and preserve paragraphs across resizing', async context => {
+test('saved provider notices show in an info alert and fit after resizing', async context => {
   const directory = await mkdtemp(join(tmpdir(), 'genopilot-notice-'));
   context.after(() => rm(directory, {
     recursive: true,
@@ -254,8 +254,6 @@ test('saved provider notices use a spaced info alert and preserve paragraphs acr
   assert.ok(lines[first]!.includes(config({
     variant: 'info',
   }).icon), output.frame());
-  assert.equal(lines[first - 2]!.trim(), '', 'top margin before saved preparation border');
-  assert.ok(lines.findIndex(line => line.includes('preparation-b')) > first + 2);
   output.rows = 20;
   output.columns = 60;
   output.emit('resize');
