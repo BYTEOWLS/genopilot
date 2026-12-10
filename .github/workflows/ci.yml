@@ -18,6 +18,10 @@ jobs:
         os: ${{ github.event.repository.private && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
         # The oldest and newest supported Node.js majors.
         node: [24, 26]
+        # macOS arm64 runners are scarce; one Node.js major covers the macOS-specific paths.
+        exclude:
+          - os: macos-latest
+            node: 24
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
