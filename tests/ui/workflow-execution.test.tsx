@@ -16,6 +16,7 @@ import {
 } from '../../src/ui/new-run-screen/workflow-execution.js';
 import {RUN_EVENT_SCHEMA_VERSION} from '../../src/workflows/run-events.js';
 import {readExecutionRecords} from '../../src/workflows/run-timing.js';
+import type {LoadedWorkflowResult} from '../../src/workflows/results.js';
 import {HomeSuspensionContext, type HomeSuspension} from '../../src/ui/home-navigation.js';
 import {pressKey, waitFor, waitForOutput as waitForTerminal, rendered, WAIT_TIMEOUT_MS} from '../wait.js';
 
@@ -553,6 +554,55 @@ test('shows process failure together with persisted-result availability', async 
   output.clearOutput();
   await pressKey(input, ENTER);
   await waitForOutput(output, value => value.includes('Completion summary is corrupt') && value.includes(tempDir));
+});
+
+test('a successful process shows the saved result status when it needs attention', async context => {
+  const tempDir = await mkdtemp(join(tmpdir(), 'workflow-execution-screen-'));
+  context.after(() => rm(tempDir, {recursive: true, force: true}));
+  const explanation = 'Synthetic degraded execution explanation.';
+  // Only the shell matters to the finished run; the results page is not opened here.
+  const loaded = {
+    kind: 'compatible',
+    shell: {
+      runStatus: 'transfer-degraded',
+      status: {
+        variant: 'error',
+        explanation,
+      },
+      effectiveCpus: 1,
+      linkedPaths: [],
+    },
+  } as unknown as LoadedWorkflowResult;
+  let loads = 0;
+  const resultHandoff: WorkflowResultHandoff = {
+    runDirectory: tempDir,
+    manifest: {
+      schema_version: 1,
+      workflow_version: 1,
+      id: 'annotation-transfer',
+      label: 'Transfer genome annotation',
+      description: 'Transfer an annotation.',
+      entry_snakefile: 'Snakefile',
+      'parameter-definitions': 'manifest.parameters.yaml',
+      stages: [],
+      artifacts: [],
+    },
+    loadResult: async () => {
+      loads += 1;
+      return loaded;
+    },
+  };
+  const {input, output, instance} = renderExecution(
+    join(tempDir, 'events.jsonl'),
+    async run => ({...run, exitCode: 0}),
+    undefined,
+    resultHandoff,
+  );
+  context.after(() => instance.unmount());
+
+  await startExecution(input, output);
+  await waitFor(() => loads === 1, 'persisted results are loaded');
+  await waitForOutput(output, value => value.includes(explanation));
 });
 
 test('sizes the log window to the terminal instead of a fixed height', async context => {

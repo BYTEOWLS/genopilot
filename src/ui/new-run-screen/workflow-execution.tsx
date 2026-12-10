@@ -769,6 +769,27 @@ export function WorkflowExecutionScreen<R extends WorkflowRun>({
   const checking = screen.state === 'running' || screen.state === 'finished' ? screen.checking === true : false;
   // The check an execution starts with is part of running it, so it is shown as the run.
   const label = checking || screen.run.mode === 'execute' ? 'Workflow run' : 'Snakemake dry run';
+  // A successful process can still have saved a result that needs attention, such as a degraded
+  // transfer; the finished run then shows that result status instead of claiming success.
+  const loadedResult = finished ? screen.result?.loaded : undefined;
+  const resultStatus = succeeded && !checking && loadedResult?.kind === 'compatible' &&
+    loadedResult.shell.status.variant !== 'success'
+    ? loadedResult.shell.status
+    : undefined;
+  let outcome = `${label} failed.`;
+  if (checking) {
+    outcome = 'The workflow was not run.';
+  } else if (resultStatus) {
+    outcome = `${label} finished — ${resultStatus.explanation}`;
+  } else if (succeeded) {
+    outcome = `${label} succeeded.`;
+  }
+  let outcomeVariant: 'success' | 'warning' | 'error' = 'error';
+  if (resultStatus) {
+    outcomeVariant = resultStatus.variant;
+  } else if (succeeded && !checking) {
+    outcomeVariant = 'success';
+  }
   return (
     <Page
       title={label}
@@ -777,9 +798,7 @@ export function WorkflowExecutionScreen<R extends WorkflowRun>({
       back={!finished ? false : screen.run.mode === 'dry-run' ? 'Start options' : labels.back ?? 'Back to workflow'}
     >
       {finished ? (
-        <Alert variant={succeeded && !checking ? 'success' : 'error'}>
-          {checking ? 'The workflow was not run.' : succeeded ? `${label} succeeded.` : `${label} failed.`}
-        </Alert>
+        <Alert variant={outcomeVariant}>{sanitizeTerminalText(outcome)}</Alert>
       ) : (
         <Text bold color="cyan">Running {sanitizeTerminalText(label.toLowerCase())}…</Text>
       )}

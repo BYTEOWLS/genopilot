@@ -19,7 +19,7 @@ All notable changes are documented here. Versions follow Semantic Versioning and
 
 ### Annotation-transfer results
 
-- Degraded LiftOn execution is shown separately from structural validation.
+- Degraded LiftOn execution is shown separately from structural validation, also in the run list and when a run finishes.
 - Protein matches are verified against exported sequences; disagreements are flagged and incomplete evidence is shown as unverified. Assessment-only refresh is available from Run Details.
 - Overview shows inputs, transfer coverage, and protein outcomes; Files lists run copies and original source paths.
 - Validation lists every error and warning with its original line number; Help explains common warnings.

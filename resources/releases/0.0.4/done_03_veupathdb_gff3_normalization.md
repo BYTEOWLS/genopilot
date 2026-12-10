@@ -54,7 +54,7 @@ The transformation is idempotent. Running it on an already prepared annotation a
 - These are compatibility adaptations, not improvements to genome biology. A completed LiftOn process or valid GFF3 does not establish correct models or proteins. Preserve and inspect execution-health and sequence-assessment evidence.
 - No `features.txt` integration, LiftOn patches, FASTA identifier changes, blanket feature replacement, provider blacklist, annotation/stop/CDS repairs, or changes to NCBI.
 - No existing-accession migration, automatic cache invalidation/backfill, existing-run migration, or modification of previous run evidence. Fresh testing uses explicitly redownloaded accessions and new runs.
-- [Task 02](02_annotation_transfer_assessment.md) independently owns trustworthy assessment and explicit assessment-only refresh. Such refresh cannot apply normalization to an old transfer; it does not rerun acquisition or LiftOn. This task does not remove that existing scope or reopen completed genome-source work.
+- [Task 02](done_02_annotation_transfer_assessment.md) independently owns trustworthy assessment and explicit assessment-only refresh. Such refresh cannot apply normalization to an old transfer; it does not rerun acquisition or LiftOn. This task does not remove that existing scope or reopen completed genome-source work.
 
 ## Acceptance criteria
 

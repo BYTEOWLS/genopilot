@@ -220,6 +220,7 @@ Interactive decisions remain outside Snakemake rules. The TUI saves decisions, a
 ### Managed tooling version updates
 
 - [ ] Detect newer releases of the Snakemake, Conda, and Pixi versions pinned in `src/tooling/policy.ts` and `runtime/pixi.toml`. Dependabot covers npm, GitHub Actions, and the conda environments under `workflows/shared/envs/`, but cannot read these pins; a scheduled check or a custom update manager could propose bumps that still require validation.
+- [ ] Remove superseded managed tooling. Setup never deletes it: each lock change adds a `tooling/runtime/<lock checksum>` directory (about 1 GB), each Pixi update a `tooling/runtimes/pixi/<version>`, and changed rule-environment pins new `tooling/conda-envs/` entries. After a successful setup, and only while no run is active, remove runtime and Pixi directories the current lock and policy no longer use. Older runs may still need their Conda environments for a rerun, so removing those stays an explicit choice in Manage tooling.
 
 ### Isolate catalog
 

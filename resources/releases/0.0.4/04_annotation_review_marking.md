@@ -7,7 +7,7 @@ A researcher works through the genes an annotation-transfer review still lists a
 ## Scope and contract
 
 - Included: [annotation review decision](../../concepts/annotation-review-decision/concept.md), [task 2: marking](../../concepts/annotation-review-decision/tasks.md). The concept owns verdict meaning, the saved decision `decisions/review-<n>.yaml`, and the review view.
-- Depends on [task 02](02_annotation_transfer_assessment.md): marking applies to the review list its assessment produces. The concept's kickoff questions are answered on a transfer with that assessment.
+- Depends on [task 02](done_02_annotation_transfer_assessment.md): marking applies to the review list its assessment produces. The concept's kickoff questions are answered on a transfer with that assessment.
 - Excluded: the reviewed GFF3 and its support workflow (task 3), *corrected* with a LiftOn candidate (task 4), verdict actions in the browser, and importing corrected genes from an external editor. These stay in the concept and [later.md](../../later.md#corrected-gene-model-import).
 - A saved decision is never rewritten; a changed review list or rating table is reported, not silently reconciled.
 

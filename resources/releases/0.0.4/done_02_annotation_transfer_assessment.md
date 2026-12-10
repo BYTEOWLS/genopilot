@@ -38,16 +38,16 @@ Researchers can distinguish degraded LiftOn execution from structural GFF3 warni
 
 ## Acceptance criteria
 
-- [ ] A structurally valid synthetic transfer with LiftOn partial execution/pipeline failures is visibly degraded across results, saved-run discovery, and execution handoff; complete health and structural evidence remain inspectable.
-- [ ] Healthy execution, unknown health, malformed/unsupported evidence, contradictory status/counts, and simultaneous degradation/structural failure have explicit, tested outcomes.
-- [ ] Exact claims require supported equality across all primary-copy coding transcripts. Tests cover equal and unequal proteins, terminal/multiple stops, multiple transcripts, unmatched transcripts, unavailable exports, unsupported translation, and additional copies.
-- [ ] An unchanged LiftOn rating with unequal exported proteins gains a sequence-disagreement review reason while preserving its raw rating, identity, and mutation evidence. Equality never clears an existing review reason.
-- [ ] Verified exact, near, review, and unverified groups have explicit precedence and a consistent coding-gene denominator; per-gene evidence explains membership without confusing unverified evidence with biological disruption.
+- [x] A structurally valid synthetic transfer with LiftOn partial execution/pipeline failures is visibly degraded across results, saved-run discovery, and execution handoff; complete health and structural evidence remain inspectable.
+- [x] Healthy execution, unknown health, malformed/unsupported evidence, contradictory status/counts, and simultaneous degradation/structural failure have explicit, tested outcomes.
+- [x] Exact claims require supported equality across all primary-copy coding transcripts. Tests cover equal and unequal proteins, terminal/multiple stops, multiple transcripts, unmatched transcripts, unavailable exports, unsupported translation, and additional copies.
+- [x] An unchanged LiftOn rating with unequal exported proteins gains a sequence-disagreement review reason while preserving its raw rating, identity, and mutation evidence. Equality never clears an existing review reason.
+- [x] Verified exact, near, review, and unverified groups have explicit precedence and a consistent coding-gene denominator; per-gene evidence explains membership without confusing unverified evidence with biological disruption.
 - [x] Summary and metrics retain schema 1 with no assessment-version argument or legacy interpretation; regressions reject older assessment shapes without rewriting files.
-- [ ] Supported results open without writes or automatic processes; available manifest failures are surfaced, and missing evidence remains explicit. Older assessment shapes require explicit refresh.
-- [ ] An explicit assessment-only refresh succeeds from retained evidence through direct Snakemake and the application. Dry-run/integration coverage proves that resolution, LiftOn, and extraction do not run and upstream bytes/checksums are unchanged.
-- [ ] Refresh refusal, failure, cancellation, and explicit retry preserve evidence and never present stale/mixed assessment files as newly verified results.
-- [ ] Workflow README/results help, relevant existing contract documentation, and changelog explain the new assessment and compatibility boundaries. Required repository verification passes; browser-specific tests remain parked.
+- [x] Supported results open without writes or automatic processes; available manifest failures are surfaced, and missing evidence remains explicit. Older assessment shapes require explicit refresh.
+- [x] An explicit assessment-only refresh succeeds from retained evidence through direct Snakemake and the application. Dry-run/integration coverage proves that resolution, LiftOn, and extraction do not run and upstream bytes/checksums are unchanged.
+- [x] Refresh refusal, failure, cancellation, and explicit retry preserve evidence and never present stale/mixed assessment files as newly verified results.
+- [x] Workflow README/results help, relevant existing contract documentation, and changelog explain the new assessment and compatibility boundaries. Required repository verification passes; browser-specific tests remain parked.
 
 ## Delivery order
 

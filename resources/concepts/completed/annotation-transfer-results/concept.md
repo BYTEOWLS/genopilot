@@ -107,7 +107,7 @@ The human-readable LiftOn summary and console logs are not parsed.
 
 ## Persisted result contracts
 
-Summary and metrics schemas remain at 1; this alpha release changes their required fields in place. Readers reject older assessments without sequence-backed groups or execution health rather than reinterpreting their counts. Explicit refresh can rebuild assessment from compatible retained evidence; opening a run never migrates files. The [release assessment task](../../../releases/0.0.4/02_annotation_transfer_assessment.md) owns this follow-up. Workflow/input identity remains unchanged.
+Summary and metrics schemas remain at 1; this alpha release changes their required fields in place. Readers reject older assessments without sequence-backed groups or execution health rather than reinterpreting their counts. Explicit refresh can rebuild assessment from compatible retained evidence; opening a run never migrates files. The [release assessment task](../../../releases/0.0.4/done_02_annotation_transfer_assessment.md) owns this follow-up. Workflow/input identity remains unchanged.
 
 Structured LiftOn execution health is independent of structural validation. Partial execution/failures produce error-level `transfer-degraded`; missing health never confirms success. Readers also project retained manifests to expose observed failures. Protein groups use literal supported primary-copy exports across every coding transcript; review reasons take precedence, then unverified evidence, exact equality, and near matches. Sequence disagreement adds a review reason without rewriting LiftOn ratings. Stops remain significant.
 

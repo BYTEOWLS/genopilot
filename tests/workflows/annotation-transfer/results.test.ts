@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import test from 'node:test';
 import type {WorkflowManifest} from '../../../src/workflows/manifest.js';
 import {isAnnotationTransferResult, loadWorkflowResult} from '../../../src/workflows/results.js';
+import {discoverWorkflowRuns} from '../../../src/workflows/run-discovery.js';
 import {testMachine} from '../machine.js';
 
 function manifest(overrides: Partial<WorkflowManifest> = {}): WorkflowManifest {
@@ -451,6 +452,13 @@ test('surfaces observed manifest failures through the shared shell without rewri
   assert.equal(loaded.result.executionHealth?.pipelineFailures, 3);
   assert.equal(loaded.shell.runStatus, 'transfer-degraded');
   assert.equal(loaded.shell.status.variant, 'error');
+  // Saved-run discovery agrees with the result page.
+  const collection = await mkdtemp(join(tmpdir(), 'genopilot-results-collection-'));
+  await mkdir(join(collection, manifest().id, 'degraded-run'), {
+    recursive: true,
+  });
+  const [discovered] = await discoverWorkflowRuns(collection, manifest(), () => loadWorkflowResult(directory, manifest()));
+  assert.equal(discovered?.status, 'transfer-degraded');
   assert.equal(await readFile(join(directory, 'results/summary.json'), 'utf8'), before);
 });
 
