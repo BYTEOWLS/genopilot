@@ -36,9 +36,9 @@ The form separates isolate details and each read set with borderless headings an
 | Wild type | True, false, or unknown; never inferred from sequencing data |
 | Derived from | Optional parent isolate from the catalog |
 
-Tab, Shift+Tab, and ↑/↓ move between fields. Space and ←/→ change choices. Enter activates a selected button or opens the file chooser on a path field; it never submits a text field.
+Tab, Shift+Tab, and ↑/↓ move between fields and buttons. Space and ←/→ change choices; on a button, ←/→ move to the next button on its line. Enter activates a selected button or opens the file chooser on a path field; it never submits a text field.
 
-Action buttons are enclosed in `[ ]`. Read-set buttons have space above and below them; the add-set button is labelled **Add paired set**. Select the save button and press Enter to validate and save. Problems leave the draft open; long lists show a short preview so controls remain visible. Esc leaves without saving.
+Action buttons are enclosed in `[ ]`. A read set's buttons share one line with space above and below it; **Add paired set** sits beside the save button. Select the save button and press Enter to validate and save. Problems leave the draft open; long lists show a short preview so controls remain visible. Esc leaves without saving.
 
 On a choice or button, press `?` for help. In a text or path field, `?` is ordinary input. Tab or ←/→ switches between general help and technique tabs. Esc or `?` closes help and restores the current draft and selection.
 

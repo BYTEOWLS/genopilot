@@ -14,7 +14,7 @@ import {
 import {Box, measureElement, Text, useInput, useWindowSize, type DOMElement} from 'ink';
 import {Alert, ProgressBar} from '@inkjs/ui';
 import {formatBytes} from '../../workflows/systems-check.js';
-import {EditPage, SaveButton} from '../components/page.js';
+import {EditPage, type ActionButton} from '../components/page.js';
 import {useHomeSuspension} from '../home-navigation.js';
 import {sanitizeTerminalMultiline, sanitizeTerminalText} from '../sanitize.js';
 import {mutedColor} from '../theme.js';
@@ -86,9 +86,26 @@ export function AccessionForm({editing, registry, onSubmit, onCancel, inputActiv
   const provider = registry.getProvider(editing.source);
   const artifacts = provider.artifacts;
   const options = onReferenceChange ? provider.downloadOptions ?? [] : [];
-  const selectableRows: readonly DetailRow[] = reviewing
-    ? [...(onArtifactsChange ? [...artifacts.map(artifact => `artifact.${artifact.kind}` as const), ...options.map(option => `option.${option.id}` as const)] : []), ...(onSaveMetadata ? ['metadata' as const] : []), 'save']
-    : ['name', 'description', ...(onDownload ? ['download' as const] : []), ...(onRefreshMetadata ? ['refresh' as const] : []), 'save'];
+  // Rows in navigation order; the save line's buttons follow save as they are drawn.
+  const selectableRows: DetailRow[] = [];
+  if (reviewing) {
+    if (onArtifactsChange) {
+      selectableRows.push(...artifacts.map(artifact => `artifact.${artifact.kind}` as const));
+      selectableRows.push(...options.map(option => `option.${option.id}` as const));
+    }
+    selectableRows.push('save');
+    if (onSaveMetadata) {
+      selectableRows.push('metadata');
+    }
+  } else {
+    selectableRows.push('name', 'description', 'save');
+    if (onDownload) {
+      selectableRows.push('download');
+    }
+    if (onRefreshMetadata) {
+      selectableRows.push('refresh');
+    }
+  }
   const {rows: terminalRows, columns} = useWindowSize();
   const pageRef = useRef<DOMElement>(null);
   const viewportRef = useRef<DOMElement>(null);
@@ -282,6 +299,30 @@ export function AccessionForm({editing, registry, onSubmit, onCancel, inputActiv
     },
   ];
 
+  const actions: ActionButton[] = [];
+  const addAction = (id: DetailRow, label: string, busyLabel: string, running: boolean): void => {
+    const button: ActionButton = {
+      id,
+      label,
+    };
+    if (running) {
+      button.busyLabel = busyLabel;
+    }
+    actions.push(button);
+  };
+  if (reviewing) {
+    if (onSaveMetadata && busy !== 'saving') {
+      addAction('metadata', 'Save metadata only', 'Saving metadata…', busy === 'metadata');
+    }
+  } else {
+    if (onDownload) {
+      addAction('download', 'Download / refresh', 'Downloading…', busy === 'downloading');
+    }
+    if (onRefreshMetadata) {
+      addAction('refresh', 'Refresh metadata', 'Looking up metadata…', busy === 'refreshing');
+    }
+  }
+
   return (
     <Box ref={pageRef} flexDirection="column">
       <EditPage
@@ -294,6 +335,10 @@ export function AccessionForm({editing, registry, onSubmit, onCancel, inputActiv
         saveSelected={selectedRow === 'save'}
         saving={busy === 'saving'}
         problems={shownProblems}
+        actions={actions}
+        selectedAction={selectedRow}
+        onSelectAction={id => setSelectedRow(id as DetailRow)}
+        inputActive={inputActive && !busy && !showHelp}
         after={message && !busy && shownProblems.length === 0 ? <Box marginTop={1}><Alert variant={message.variant}>{sanitizeTerminalMultiline(message.text)}</Alert></Box> : undefined}
       >
         {!reviewing ? <Section title="Catalog labels" marginTop={0}>
@@ -386,13 +431,6 @@ export function AccessionForm({editing, registry, onSubmit, onCancel, inputActiv
           }[progress.phase]}]} inputActive={false} />
           {progress.phase === 'downloading' && progress.total ? <ProgressBar value={Math.min(100, 100 * progress.bytes / progress.total)} /> : null}
         </Section> : null}
-        {!reviewing && (onDownload || onRefreshMetadata) ? <Box marginTop={1} flexDirection="column">
-          {onDownload ? <SaveButton label="Download / refresh" selected={selectedRow === 'download'} busyLabel={busy === 'downloading' ? 'Downloading…' : undefined} /> : null}
-          {onRefreshMetadata ? <SaveButton label="Refresh metadata" selected={selectedRow === 'refresh'} busyLabel={busy === 'refreshing' ? 'Looking up metadata…' : undefined} /> : null}
-        </Box> : null}
-        {reviewing && onSaveMetadata && busy !== 'saving' ? <Box marginTop={1}>
-          <SaveButton label="Save metadata only" selected={selectedRow === 'metadata'} busyLabel={busy === 'metadata' ? 'Saving metadata…' : undefined} />
-        </Box> : null}
       </EditPage>
     </Box>
   );

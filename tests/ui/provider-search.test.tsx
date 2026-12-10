@@ -57,11 +57,10 @@ for (const include of [false, true]) {
     assert.deepEqual(lookups[0], option.apply(full, false));
     assert.equal(requests.length, 0);
     if (include) {
-      for (let index = 0; index <= veupathdbProvider.artifacts.length; index++) {
+      for (let index = 0; index <= veupathdbProvider.artifacts.length + 1; index++) {
         await press('\t');
       }
       await press(' ');
-      await press('\t');
       await press('\t');
     }
     await press('\r');
@@ -147,6 +146,7 @@ test('provider-declared sites precede search and share inline artifact selection
   output.columns = 60;
   output.rows = 18;
   output.emit('resize');
+  await press('\t'); // Metadata-only action.
   for (let index = 0; index < 4; index++) {
     await press('\t');
     const frame = stripVTControlCharacters(output.output.split(/\x1b\[[GH]/).at(-1) ?? '').trimEnd();
@@ -155,7 +155,6 @@ test('provider-declared sites precede search and share inline artifact selection
     await press(' ');
   }
   await press('\t'); // CDS stays checked.
-  await press('\t'); // Metadata-only action.
   await press('\t'); // Download action.
   assert.equal(requested, undefined);
   await press('\r');

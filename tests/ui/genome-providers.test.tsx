@@ -148,10 +148,12 @@ test('provider artifacts can be unchecked independently before an explicitly con
   await screen.press('\r');
   await waitFor(() => screen.output.output.includes(reviewMetadata.organism), 'review');
   await screen.press('\t');
+  await screen.press('\t');
   await screen.press('\r'); // Enter on a checkbox does not submit or open another page.
   await screen.press(' '); // Uncheck FASTA inline; the other declared artifacts remain selected.
   await screen.press('\r');
   assert.equal(requests.length, 0, 'choosing artifacts is not download confirmation');
+  await screen.press('\x1b[A');
   await screen.press('\x1b[A');
   await screen.press('\r');
   await waitFor(() => completed, 'selected-artifact download');
@@ -174,13 +176,15 @@ test('an injected provider owns the artifact list; an empty selection cannot dow
   await screen.press('\r');
   await waitFor(() => screen.output.output.includes(singleArtifact.getProvider('third').artifacts[0]!.label), 'inline declared artifact');
   await screen.press('\t');
+  await screen.press('\t');
   await screen.press(' ');
+  await screen.press('\x1b[A');
   await screen.press('\x1b[A');
   await screen.press('\r');
   assert.equal(downloaded, false);
   assert.equal(saved, false);
   // Metadata-only saving is still available with every artifact unchecked.
-  await screen.press('\x1b[A');
+  await screen.press('\x1b[B');
   await screen.press('\r');
   await waitFor(() => returned, 'metadata-only save');
   assert.equal(saved, true);
@@ -201,6 +205,7 @@ test('leaving inline artifact edits cancels review without saving or downloading
   await screen.press('\x1b[A');
   await screen.press('\r');
   await waitFor(() => screen.output.output.includes(reviewMetadata.organism), 'review');
+  await screen.press('\t');
   await screen.press('\t');
   await screen.press(' ');
   screen.output.rows = 20;

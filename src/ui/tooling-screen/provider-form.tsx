@@ -2,7 +2,7 @@ import React, {useEffect, useState} from 'react';
 import {Text, useInput, useWindowSize} from 'ink';
 import type {AccessionProvider} from '../../accessions/api.js';
 import type {ProviderSettings} from '../../tooling/provider-settings.js';
-import {EditPage, SaveButton} from '../components/page.js';
+import {EditPage} from '../components/page.js';
 import {Section} from '../components/section.js';
 import {TextField} from '../components/text-field.js';
 import {useHomeSuspension} from '../home-navigation.js';
@@ -82,14 +82,9 @@ export function ProviderForm({provider, settings, inputActive, onBack, loadHelp 
     }
     if (key.escape) {
       onBack();
-    } else if (key.tab) {
-      setSelected(value => (value + (key.shift ? -1 : 1) + rowCount) % rowCount);
-    } else if (key.upArrow || key.downArrow) {
-      // ↑/↓ move between rows; the buttons share one row, entered at Save.
-      const rows = provider.fields.length + 1;
-      setSelected(value => (Math.min(value, rows - 1) + (key.upArrow ? -1 : 1) + rows) % rows);
-    } else if (keyPage && !field && (key.leftArrow || key.rightArrow)) {
-      setSelected(key.rightArrow ? provider.fields.length + 1 : provider.fields.length);
+    } else if (key.tab || key.upArrow || key.downArrow) {
+      const offset = key.upArrow || (key.tab && key.shift) ? -1 : 1;
+      setSelected(value => (value + offset + rowCount) % rowCount);
     } else if (key.return && saveSelected) {
       void save();
     } else if (key.return && keyPage && !field) {
@@ -116,9 +111,15 @@ export function ProviderForm({provider, settings, inputActive, onBack, loadHelp 
   const first = Math.max(0, Math.min(selected, provider.fields.length - capacity));
   return (
     <EditPage title={provider.label} description={provider.description}
-      shortcuts={['Tab/↑/↓ — Field', !field && !!keyPage && '←/→ — Button', saveSelected && 'Enter — Save', !field && !saveSelected && 'Enter — Open key page', !field && '? — Help', field && 'Ctrl+X — Clear stored secret', field && 'Ctrl+U — Clear draft']}
+      shortcuts={['Tab/↑/↓ — Field', saveSelected && 'Enter — Save', !field && !saveSelected && 'Enter — Open key page', !field && '? — Help', field && 'Ctrl+X — Clear stored secret', field && 'Ctrl+U — Clear draft']}
       saveLabel="Save settings" saveSelected={saveSelected} saving={busy}
-      actions={keyPage && !busy ? <SaveButton label="Go to Key Page" selected={!field && !saveSelected} /> : undefined} problems={problems}
+      actions={keyPage && !busy ? [{
+        id: 'key-page',
+        label: 'Go to Key Page',
+      }] : []}
+      selectedAction={!field && !saveSelected ? 'key-page' : undefined}
+      onSelectAction={id => setSelected(id === 'save' ? provider.fields.length : provider.fields.length + 1)}
+      inputActive={inputActive && !busy && !showHelp} problems={problems}
       after={message ? <Alert variant={"info"}>{sanitizeTerminalText(message)}</Alert> : undefined}>
       <Section title="Provider credentials" marginTop={0}>
         {provider.fields.slice(first, first + capacity).map(item => (

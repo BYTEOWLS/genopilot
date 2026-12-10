@@ -288,6 +288,7 @@ test('review checkboxes follow focus and keep actions visible in a short termina
   // Scroll details while an action owns focus, then return to the first checkbox.
   await press('\x1b[6~');
   await press('\t');
+  await press('\t');
   assert.match(output.frame().split('\n').find(line => line.startsWith('› ')) ?? '', /\[x\]/);
   await press('\x1b[C');
   assert.deepEqual(changes.at(-1), ['gff3']);
@@ -308,7 +309,8 @@ test('review checkboxes follow focus and keep actions visible in a short termina
   output.emit('resize');
   await rendered(app);
   assert.ok(fits(), output.frame());
-  await press('\x1b[A'); // Wrap from the first artifact to the download action.
+  await press('\x1b[A'); // Wrap from the first artifact past the metadata action to the download action.
+  await press('\x1b[A');
   await press('\r');
   await waitFor(() => output.frame().includes('retry-marker') && fits(), output);
   assert.equal(downloads, 1);
@@ -341,6 +343,7 @@ test('inline download progress and cancellation remain visible after resizing', 
   const app = render(<Editor />, {stdin: input, stdout: output, stderr: output, interactive: true, exitOnCtrlC: false});
   context.after(() => app.unmount());
   await rendered(app);
+  await pressKey(input, '\t');
   await pressKey(input, '\t');
   await pressKey(input, '\t');
   await pressKey(input, '\r');
@@ -376,16 +379,18 @@ test('metadata refresh is a selectable editor action and does not intercept typi
   await press('\t');
   await press('\t');
   await press('\t');
+  await press('\t');
   output.rows = 18;
   output.columns = 60;
   output.emit('resize');
   await rendered(app);
   assert.ok(output.frame().split('\n').length <= output.rows, output.frame());
-  assert.ok(output.frame().split('\n').some(line => line.startsWith('› [ ')));
+  assert.ok(output.frame().split('\n').some(line => line.includes('› [ ')));
   await press('\r');
   assert.equal(refreshed, 1);
   assert.equal(saved.length, 0);
-  await press('\t');
+  await press('\x1b[A');
+  await press('\x1b[A');
   await press('\r');
   await waitFor(() => saved.length === 1, output);
   assert.equal(saved[0]?.name, 'm');
@@ -413,16 +418,17 @@ for (const activation of ['button', 'shortcut'] as const) {
     assert.equal(downloads, 0, 'typing and Enter in fields never start a download');
     await press('\t');
     await press('\t');
+    await press('\t');
     output.rows = 18;
     output.columns = 60;
     output.emit('resize');
     await rendered(app);
     assert.ok(output.frame().split('\n').length <= output.rows, output.frame());
-    assert.ok(output.frame().split('\n').some(line => line.startsWith('› [ ')), 'download action remains visible');
+    assert.ok(output.frame().split('\n').some(line => line.includes('› [ ')), 'download action remains visible');
     await press(activation === 'button' ? '\r' : 'g');
     assert.equal(downloads, 1);
     assert.equal(saved.length, 0, 'download does not implicitly save labels');
-    await press('\t');
+    await press('\x1b[A');
     await press('\r');
     await waitFor(() => saved.length === 1, output);
     assert.equal(saved[0]?.name, 'g', 'the download shortcut remains ordinary text in a field');

@@ -92,7 +92,7 @@ test('metadata-only save persists the reviewed entry without downloading files',
   await screen.press('\x1b[A');
   await screen.press('\r');
   await waitFor(() => screen.output.output.includes(metadata.organism), 'metadata review');
-  await screen.press('\x1b[A');
+  await screen.press('\x1b[B');
   await screen.press('\r');
   await waitFor(() => screen.cancelled, 'return to the catalog after saving metadata');
   assert.deepEqual(screen.entries, [{...reference, metadata, cached_copies: []}]);
@@ -110,7 +110,7 @@ test('metadata-only save errors allow retry without fetching genome files', asyn
   await screen.press('\x1b[A');
   await screen.press('\r');
   await waitFor(() => screen.output.output.includes(metadata.organism), 'metadata review');
-  await screen.press('\x1b[A');
+  await screen.press('\x1b[B');
   await screen.press('\r');
   await waitFor(() => screen.output.output.includes('injected-catalog-save-failure'), 'save error');
   assert.equal(screen.cancelled, false);

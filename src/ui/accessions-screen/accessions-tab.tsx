@@ -20,7 +20,7 @@ import {
   accessionGenomeView,
 } from '../../accessions/api.js';
 import {Box, Text, useInput} from 'ink';
-import {Alert} from '@inkjs/ui';
+import {Alert, ConfirmInput} from '@inkjs/ui';
 import {providerError, type ProviderSettings} from '../../tooling/provider-settings.js';
 import {DownloadForm, type CatalogDownloader} from './download-form.js';
 import {sanitizeTerminalMultiline, sanitizeTerminalText} from '../sanitize.js';
@@ -277,9 +277,7 @@ export function AccessionsTab({
       }
       genome.clearError();
       if (view.kind === 'confirm-remove') {
-        if (input.toLowerCase() === 'y') {
-          remove(view.reference);
-        } else if (input.toLowerCase() === 'n' || key.escape) {
+        if (key.escape) {
           setView({kind: 'list'});
         }
         return;
@@ -365,6 +363,13 @@ export function AccessionsTab({
     ? scan.copies.filter(copy => sameReference(copy, view.reference))
     : [];
 
+  let removalNote = 'No cached files exist for it under the known output roots.';
+  let cacheFolders = '';
+  if (removalTargets.length > 0) {
+    removalNote = 'Its cached assembly files will be deleted; a workflow that needs it will download it again.';
+    cacheFolders = `\n${removalTargets.map(copy => `\nCache Folder: ${sanitizeTerminalText(copy.path)}`).join('')}`;
+  }
+
   let browserShortcut = '';
   if (canView) {
     browserShortcut = browserViewShortcut;
@@ -376,7 +381,7 @@ export function AccessionsTab({
       {...page}
       description={`Catalog: ${sanitizeTerminalText(catalogPath)}`}
       shortcuts={view.kind === 'confirm-remove'
-        ? ['y — Remove']
+        ? []
         : ['Enter — Show and edit', 'n — Download new', 'd — Remove', 'r — Rescan caches', browserShortcut,
             'Tab/←/→ — Tab']}
       back={view.kind === 'confirm-remove' ? 'Keep' : 'Back'}
@@ -434,22 +439,21 @@ export function AccessionsTab({
 
       {view.kind === 'confirm-remove' ? (
         <Box marginTop={1} flexDirection="column">
-          <Alert variant={"warning"}>
-            Remove {sanitizeTerminalText(view.reference.id)} from the catalog?
+          <Alert variant="warning">
+            Remove {sanitizeTerminalText(view.reference.id)} from the catalog? {removalNote}{' '}
+            <ConfirmInput
+              isDisabled={!inputActive || busy !== undefined}
+              defaultChoice="cancel"
+              submitOnEnter={false}
+              onConfirm={() => {
+                remove(view.reference);
+              }}
+              onCancel={() => {
+                setView({kind: 'list'});
+              }}
+            />
+            {cacheFolders}
           </Alert>
-          {removalTargets.length === 0 ? (
-            <Alert variant={"warning"}>No cached files exist for it under the known output roots.</Alert>
-          ) : (
-            <>
-              <Alert variant={"warning"}>
-                Its cached assembly files will be deleted. A workflow that needs this accession
-                will download it again.
-              </Alert>
-              {removalTargets.map(copy => (
-                <Text key={copy.path} wrap="wrap">  {sanitizeTerminalText(copy.path)}</Text>
-              ))}
-            </>
-          )}
         </Box>
       ) : null}
 

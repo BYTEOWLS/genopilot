@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import {PassThrough, Writable} from 'node:stream';
 import test from 'node:test';
 import React from 'react';
-import {Box, render, Text} from 'ink';
+import {Box, render, Text, useInput} from 'ink';
 import {SelectableList} from '../../src/ui/components/selectable-list.js';
-import {rendered} from '../wait.js';
-import {EditPage, Page} from '../../src/ui/components/page.js';
+import {pressKey, rendered} from '../wait.js';
+import {ActionLine, EditPage, Page} from '../../src/ui/components/page.js';
 import {HomeSuspensionStateContext, type HomeSuspension} from '../../src/ui/home-navigation.js';
 
 // Only text these tests pass in is asserted; the page's own wording is presentation.
@@ -109,6 +109,81 @@ test('draws the save button after the content and marks it only when selected', 
   assert.ok(selected.indexOf('row') < selected.indexOf('[ Test save ]'));
   assert.match(saving, /Test saving/);
   assert.doesNotMatch(saving, /\[ Test save \]/);
+});
+
+test('←/→ move along the edit page action line and stop at its ends', async context => {
+  const selections: string[] = [];
+  function Form({start}: {
+    start: string;
+  }): React.JSX.Element {
+    const [selected, setSelected] = React.useState(start);
+    useInput(() => {}); // The form's own keys, as every form has.
+    return (
+      <EditPage title="Edit" saveLabel="Test save" saveSelected={selected === 'save'} inputActive
+        actions={[{
+          id: 'first',
+          label: 'First',
+        }, {
+          id: 'second',
+          label: 'Second',
+        }]}
+        selectedAction={selected}
+        onSelectAction={id => {
+          selections.push(id);
+          setSelected(id);
+        }}
+      >
+        <Text>row</Text>
+      </EditPage>
+    );
+  }
+  const mount = async (start: string): Promise<(key: string) => Promise<void>> => {
+    const input = new TestInput();
+    const app = render(<Form start={start} />, {
+      stdin: input as unknown as NodeJS.ReadStream,
+      stdout: new TestOutput() as unknown as NodeJS.WriteStream,
+      patchConsole: false,
+    });
+    context.after(() => app.unmount());
+    await rendered(app);
+    return async key => {
+      await pressKey(input, key);
+      await rendered(app);
+    };
+  };
+
+  const onField = await mount('field');
+  await onField('\x1b[C');
+  assert.deepEqual(selections, [], 'a selected field keeps ←/→');
+
+  const press = await mount('save');
+  for (const key of ['\x1b[C', '\x1b[C', '\x1b[C', '\x1b[D', '\x1b[D', '\x1b[D']) {
+    await press(key);
+  }
+  // At either end the selection stays where it is.
+  assert.deepEqual(selections, ['first', 'second', 'first', 'save']);
+});
+
+test('an action line stays one line on a narrow terminal', () => {
+  const output = new TestOutput();
+  Object.defineProperty(output, 'columns', {
+    value: 30,
+  });
+  const instance = render(
+    <ActionLine
+      actions={['first', 'second', 'third'].map(id => ({
+        id,
+        label: `${id} action with a long label`,
+      }))}
+      selectedId="second"
+      onSelect={() => {}}
+      inputActive={false}
+    />,
+    {stdout: output as unknown as NodeJS.WriteStream, patchConsole: false},
+  );
+  instance.unmount();
+  const lines = output.output.split('\n').filter(line => line.trim().length > 0);
+  assert.equal(lines.length, 1, output.output);
 });
 
 test('measures wrapping shortcuts, surrounding layout, and form actions independently of caller content', async () => {

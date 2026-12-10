@@ -1,5 +1,5 @@
 import React, {createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState} from 'react';
-import {Box, Text, useBoxMetrics, type DOMElement} from 'ink';
+import {Box, Text, useBoxMetrics, useInput, type DOMElement} from 'ink';
 import {Alert, Spinner} from '@inkjs/ui';
 import {useHomeSuspensionState} from '../home-navigation.js';
 import {sanitizeTerminalText} from '../sanitize.js';
@@ -183,16 +183,62 @@ export function SaveButton({
     return <Spinner label={sanitizeTerminalText(busyLabel)} />;
   }
   return (
-    <Text color={selected ? 'cyan' : undefined} bold={selected}>
+    <Text color={selected ? 'cyan' : undefined} bold={selected} wrap="truncate">
       {selected ? '› ' : '  '}[ {sanitizeTerminalText(label)} ]
     </Text>
   );
 }
 
+/** A button on an action line, such as a form's secondary action beside its save button. */
+export type ActionButton = {
+  id: string;
+  label: string;
+  /** Shown with a spinner instead of the button while the action runs. */
+  busyLabel?: string;
+};
+
 /**
- * A page for editing: the form's rows, then its save button, then the problems that stopped the
- * last save. The form validates when its save button is pressed and passes what it found here;
- * it keeps its own row selection and keys.
+ * Buttons side by side on exactly one line; labels are truncated when narrow, so callers can
+ * count the line as one row. While one of them is selected, ←/→ move along the line and stop at
+ * its ends; the form keeps every other key.
+ */
+export function ActionLine({
+  actions,
+  selectedId,
+  onSelect,
+  inputActive,
+}: {
+  actions: readonly ActionButton[];
+  selectedId: string | undefined;
+  onSelect: (id: string) => void;
+  inputActive: boolean;
+}): React.JSX.Element {
+  const current = actions.findIndex(action => action.id === selectedId);
+  useInput((_input, key) => {
+    let next = current;
+    if (key.leftArrow) {
+      next = Math.max(0, current - 1);
+    } else if (key.rightArrow) {
+      next = Math.min(actions.length - 1, current + 1);
+    }
+    if (next !== current) {
+      onSelect(actions[next]!.id);
+    }
+  }, {isActive: inputActive && actions.length > 1 && current >= 0});
+  return (
+    <Box columnGap={1}>
+      {actions.map(action => (
+        <SaveButton key={action.id} label={action.label} selected={action.id === selectedId} busyLabel={action.busyLabel} />
+      ))}
+    </Box>
+  );
+}
+
+/**
+ * A page for editing: the form's rows, then its save button and further actions on one line,
+ * then the problems that stopped the last save. The form validates when its save button is pressed
+ * and passes what it found here; it keeps its own row selection and keys, except ←/→ on the
+ * action line, which this page handles.
  */
 export function EditPage({
   saveLabel,
@@ -202,7 +248,10 @@ export function EditPage({
   problems = [],
   problemsTitle = 'Not saved:',
   after,
-  actions,
+  actions = [],
+  selectedAction,
+  onSelectAction,
+  inputActive = false,
   children,
   onChromeHeight,
   ...page
@@ -216,9 +265,22 @@ export function EditPage({
   problemsTitle?: string;
   /** Other notes below the button, such as a confirmation that the save succeeded. */
   after?: React.ReactNode;
-  /** Further buttons beside the save button, selected by the form like any other row. */
-  actions?: React.ReactNode;
+  /** Further buttons after the save button, selected by the form like any other row. */
+  actions?: readonly ActionButton[];
+  /** The id of the selected action, if one is. */
+  selectedAction?: string;
+  /** Called with `save` or an action's id when ←/→ move along the action line. */
+  onSelectAction?: (id: string) => void;
+  /** Whether ←/→ move along the action line while one of its buttons is selected. */
+  inputActive?: boolean;
 }): React.JSX.Element {
+  const save: ActionButton = {
+    id: 'save',
+    label: saveLabel,
+  };
+  if (saving) {
+    save.busyLabel = savingLabel ?? 'Saving…';
+  }
   const actionsRef = useRef<DOMElement>(null);
   const [chrome, setChrome] = useState({
     page: 0,
@@ -234,13 +296,13 @@ export function EditPage({
     <Page {...page} onChromeHeight={onChromeHeight ? measureChrome : undefined}>
       {children}
       <Box ref={actionsRef} flexDirection="column">
-        <Box marginTop={1} columnGap={1} flexWrap="wrap">
-          <SaveButton
-            label={saveLabel}
-            selected={saveSelected}
-            {...(saving ? {busyLabel: savingLabel ?? 'Saving…'} : {})}
+        <Box marginTop={1}>
+          <ActionLine
+            actions={[save, ...actions]}
+            selectedId={saveSelected ? 'save' : selectedAction}
+            onSelect={id => onSelectAction?.(id)}
+            inputActive={inputActive && onSelectAction !== undefined}
           />
-          {actions}
         </Box>
         <ValidationError title={problemsTitle} problems={[...problems]} />
         {after}

@@ -31,6 +31,11 @@ All notable changes are documented here. Versions follow Semantic Versioning and
 
 - Clearer stage names and explanations for running and failed stages.
 
+### Application
+
+- Form buttons share one line with the save button, and a read set's buttons share one line; ←/→ move between them.
+- Removing an accession asks one y/N question that lists its cache folders.
+
 ### Upgrade notes
 
 - Recreate older catalogs, accessions, and runs; no migration is provided. Back up catalogs first, then rescan verified caches.

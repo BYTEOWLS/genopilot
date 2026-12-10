@@ -74,9 +74,10 @@ async function lookUp(input: TestInput): Promise<void> {
   await press(input, ENTER);
 }
 
-/** ↑ from the first detail field wraps to the save button; Enter there saves. */
+/** Tab from the first detail field past the description reaches the save button; Enter there saves. */
 async function saveDetails(input: TestInput): Promise<void> {
-  await press(input, '\x1b[A');
+  await press(input, TAB);
+  await press(input, TAB);
   await press(input, ENTER);
 }
 
@@ -233,7 +234,7 @@ test('saving reviewed metadata adds a selectable catalog entry with no cached fi
   await press(screen.input, ENTER);
   await waitForOutput(screen.output, value => value.includes(facts.organism));
   assert.equal(screen.catalog.accessions.length, 0);
-  await press(screen.input, '\x1b[A');
+  await press(screen.input, '\x1b[B');
   await press(screen.input, ENTER);
   await waitFor(() => screen.catalog.accessions.length === 1, 'saved metadata');
   assert.deepEqual(screen.catalog.accessions[0], entry(typed, {metadata: facts}));
@@ -258,7 +259,7 @@ test('metadata-only refresh preserves existing labels and verified cache copies'
   await press(screen.input, '\x1b[A');
   await press(screen.input, ENTER);
   await waitForOutput(screen.output, value => value.includes(facts.organism));
-  await press(screen.input, '\x1b[A');
+  await press(screen.input, '\x1b[B');
   await press(screen.input, ENTER);
   await waitFor(() => ncbiMetadata(screen.catalog.accessions[0]!.metadata)?.organism === facts.organism, 'updated metadata');
   assert.deepEqual(screen.catalog.accessions[0], {...before, metadata: facts});
@@ -287,8 +288,6 @@ test('the list ignores the former download shortcut and inline download cancella
   await press(screen.input, ESCAPE);
   await waitFor(() => signal!.aborted, 'download cancelled');
   await effectsSettled();
-  await press(screen.input, TAB);
-  await press(screen.input, TAB);
   await press(screen.input, ENTER);
   await waitFor(() => screen.catalog.accessions[0]?.name === 'draft-marker-changed', 'draft saved after cancelling download');
   assert.deepEqual(screen.fetches, []);
@@ -320,6 +319,7 @@ for (const annotation of ['available', 'unavailable'] as const) {
   await press(screen.input, '-changed');
   await press(screen.input, TAB);
   await press(screen.input, TAB);
+  await press(screen.input, TAB);
   await press(screen.input, ENTER);
   await waitFor(() => downloads === 1, 'button starts direct download');
   await waitForOutput(screen.output, value => value.includes(formatBytes(4096)));
@@ -333,8 +333,7 @@ for (const annotation of ['available', 'unavailable'] as const) {
   await waitForOutput(screen.output, value => value.includes(config({variant}).icon));
   assert.equal(screen.catalog.accessions[0]?.name, 'draft-marker');
   assert.deepEqual(screen.fetches, [], 'no metadata-review request precedes the transfer');
-  await press(screen.input, TAB);
-  await press(screen.input, TAB);
+  await press(screen.input, '\x1b[A');
   await press(screen.input, ENTER);
   await waitFor(() => screen.catalog.accessions[0]?.name === 'draft-marker-changed', 'editor draft saved after download');
   assert.deepEqual(screen.catalog.accessions[0]?.metadata, facts);
@@ -383,7 +382,8 @@ test('metadata refresh belongs to the editor and preserves unsaved labels', asyn
   assert.equal(screen.configurations, 0, 'provider setup is not a list action');
   await press(screen.input, ENTER);
   await press(screen.input, 'draft-marker');
-  await press(screen.input, '\x1b[A');
+  await press(screen.input, TAB);
+  await press(screen.input, TAB);
   await press(screen.input, 'm');
   await waitFor(() => ncbiMetadata(screen.catalog.accessions[0]?.metadata)?.organism === 'Fetched organism', 'the refresh');
   await effectsSettled();
@@ -458,6 +458,32 @@ test('keeps the entry when deleting its cache fails', async context => {
 
   await waitForOutput(screen.output, value => value.includes('permission denied'));
   assert.equal(screen.catalog.accessions.length, 1);
+});
+
+test('answering no to the removal question keeps the entry and its caches', async context => {
+  const screen = renderScreen(context, {
+    catalog: {...emptyAccessionCatalog(), accessions: [entry(accession)]},
+    copies: [copy(accession, '/project/runs', 'verified')],
+  });
+  await waitFor(() => screen.writes === 1, 'discovery to record the copy');
+  await ready(screen);
+
+  await press(screen.input, 'd');
+  await effectsSettled();
+  await press(screen.input, 'n');
+  await effectsSettled();
+  // The question is gone: a later y neither removes the entry nor deletes its caches.
+  await press(screen.input, 'y');
+  await effectsSettled();
+
+  assert.equal(screen.catalog.accessions.length, 1);
+  assert.deepEqual(screen.deletions, []);
+
+  // The same steps with y remove it, so the question was asked and answered above.
+  await press(screen.input, 'd');
+  await effectsSettled();
+  await press(screen.input, 'y');
+  await waitFor(() => screen.catalog.accessions.length === 0, 'the removal');
 });
 
 test('adds and forgets output roots from their tab and rescans them', async context => {

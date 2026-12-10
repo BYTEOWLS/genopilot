@@ -57,11 +57,11 @@ test('creates multiple read sets and file groups with explicit shared library me
   await press('/reads/first-r1.fq', '\t', '/reads/first-r2.fq', '\t', ' ', ' ', '\t', '\r');
   // Adding a group keeps focus on its button; move back to the new group's first path.
   await press('\x1b[A', '\x1b[A', '\x1b[A', '\x1b[A');
-  await press('/reads/lane2-r1.fq', '\t', '/reads/lane2-r2.fq', '\t', ' ', '\t', '\t', '\t', '\r');
+  await press('/reads/lane2-r1.fq', '\t', '/reads/lane2-r2.fq', '\t', ' ', '\t', '\t', '\t', '\t', '\r');
   await press('Top-up', '\t');
   await press(...Array<string>('archive-sample-library-1'.length).fill('\x7f'));
   await press('shared-library', '\t', ' ', '\t', '\t');
-  await press('/reads/topup-r1.fq', '\t', '/reads/topup-r2.fq', '\t', ' ', ' ', '\t', '\t', '\t', '\t', '\r');
+  await press('/reads/topup-r1.fq', '\t', '/reads/topup-r2.fq', '\t', ' ', ' ', '\t', '\t', '\t', '\r');
   assert.ok(saved);
   assert.deepEqual(saved.read_sets.map(set => set.read_pairs.length), [2, 1]);
   assert.deepEqual(saved.read_sets.map(set => set.library_id), ['shared-library', 'shared-library']);
@@ -126,7 +126,7 @@ test('windows a large form around focus after navigation, resize, and validation
   output.emit('resize');
   await pause();
   // Keep navigating to the save row; read-set actions now have the same button brackets.
-  for (let index = 36; index < 75; index++) {
+  for (let index = 36; index < 74; index++) {
     await press('\t');
   }
   assert.ok(selected().startsWith('› ['), output.lastFrame());
@@ -145,6 +145,8 @@ test('windows a large form around focus after navigation, resize, and validation
     onSubmit={async () => {saved = true;}} onCancel={() => {}} inputActive currentDirectory="/"
     checkReads={async () => {checkedInvalid = true; return {pairs: [], sameFiles: []};}} />);
   await waitFor(() => selected().includes(invalid.name));
+  // ↑ wraps to the save line's last action, ↑ again to save.
+  await pressKey(input, '\x1b[A');
   await pressKey(input, '\x1b[A');
   await waitFor(() => selected().startsWith('› ['));
   await press('\r');
@@ -173,10 +175,10 @@ test('accepts a prefilled new library without changing existing saved library id
     }
   };
   await pause();
-  await press('\x1b[A', '\x1b[A', '\r', 'Second delivery', '\t');
+  await press('\x1b[A', '\r', 'Second delivery', '\t');
   assert.ok(output.output.includes('sample-a-library-2'));
   await press('\t', ' ', '\t', '\t', '/reads/new-r1.fq', '\t', '/reads/new-r2.fq', '\t', ' ', ' ');
-  await press('\t', '\t', '\t', '\t', '\r');
+  await press('\t', '\t', '\t', '\r');
   assert.ok(saved);
   assert.deepEqual(saved.read_sets.map(set => set.library_id), ['sample-a-library-1', 'sample-a-library-2']);
   assert.equal(saved.read_sets[0]!.id, editing.read_sets[0]!.id);
@@ -199,7 +201,7 @@ test('editing offers four-colour and one-channel chemistry without guessing poly
   }
   // From the fixture's two-colour value, traverse four-colour and one-channel.
   await press(' '); await press(' ');
-  for (let index = 0; index < 7; index++) {
+  for (let index = 0; index < 8; index++) {
     await press('\x1b[A');
   }
   await press('\r');
@@ -222,7 +224,8 @@ test('editing preserves stable set IDs, multiple pairs and shared library identi
   {stdin: input, stdout: output, stderr: output, debug: true, exitOnCtrlC: false});
   context.after(() => app.unmount());
   await pause();
-  await pressKey(input, '\x1b[A'); // From the first row, wrap to the selectable save button.
+  await pressKey(input, '\x1b[A'); // From the first row, wrap past the save line's last action to save.
+  await pressKey(input, '\x1b[A');
   await pause();
   await pressKey(input, '\r');
   await pause();
@@ -272,13 +275,13 @@ test('missing library identity and failed file checks prevent saving', async con
     checkReads={async () => {checked++; throw new Error('unreadable input');}} />,
   {stdin: input, stdout: output, stderr: output, debug: true, exitOnCtrlC: false});
   context.after(() => app.unmount());
-  await pause(); await pressKey(input, '\x1b[A'); await pause(); await pressKey(input, '\r'); await pause();
+  await pause(); await pressKey(input, '\x1b[A'); await pressKey(input, '\x1b[A'); await pause(); await pressKey(input, '\r'); await pause();
   assert.equal(saved, 0);
   assert.equal(checked, 0);
   app.rerender(<IsolateForm key="valid" catalog={{schema_version: 1, isolates: []}} editing={fixture()}
     onSubmit={async () => {saved++;}} onCancel={() => {}} inputActive currentDirectory="/"
     checkReads={async () => {checked++; throw new Error('unreadable input');}} />);
-  await pause(); await pressKey(input, '\x1b[A'); await pause(); await pressKey(input, '\r'); await pause();
+  await pause(); await pressKey(input, '\x1b[A'); await pressKey(input, '\x1b[A'); await pause(); await pressKey(input, '\r'); await pause();
   assert.equal(saved, 0);
   assert.equal(checked, 1);
 });
@@ -422,7 +425,7 @@ test('edit help preserves the draft and focus while question marks remain editab
   await waitForContent(content);
   assert.equal(loads, 1);
   await press('\x1b');
-  await press('\x1b[A', '\x1b[A', ' updated', '\x1b[A', '\r');
+  await press('\x1b[A', '\x1b[A', ' updated', '\x1b[A', '\x1b[A', '\r');
   assert.ok(saved);
   assert.equal(saved.name, `${editing.name}? updated`);
   assert.deepEqual(saved.read_sets, editing.read_sets);
@@ -504,14 +507,15 @@ test('edit groups pairs with padded buttons and displays technique only in isola
     assert.equal(lines[index - 1]!.trim(), '');
     assert.equal(lines[index + 1]!.trim(), '');
   }
-  assert.equal(lines.filter(line => /\[.+\]/.test(line)).length, 5);
+  // Three read-set actions, then Save and Add paired set on one line.
+  assert.equal(lines.filter(line => /\[.+\]/.test(line)).length, 4);
   // Four isolate fields, four set fields, three pair fields, then the first remove action.
   for (let index = 0; index < 11; index++) {
     await press('\t');
   }
   await press('\r');
   // Removal returns focus to the set name; wrap back through isolate fields to save.
-  for (let index = 0; index < 5; index++) {
+  for (let index = 0; index < 6; index++) {
     await press('\x1b[A');
   }
   await press('\r');
@@ -595,7 +599,7 @@ test('save problems name the field and the pair within its read set, not catalog
     onSubmit={async () => {}} onCancel={() => {}} inputActive currentDirectory="/" checkReads={failing} />,
   {stdin: input, stdout: output, stderr: output, debug: true, exitOnCtrlC: false});
   context.after(() => app.unmount());
-  await pause(); await pressKey(input, '\x1b[A'); await pause(); await pressKey(input, '\r'); await pause();
+  await pause(); await pressKey(input, '\x1b[A'); await pressKey(input, '\x1b[A'); await pause(); await pressKey(input, '\r'); await pause();
   // The second checked pair is the first pair of the second read set.
   const problem = output.output.split('\n').filter(line => line.includes('reason-marker')).at(-1) ?? '';
   assert.match(problem, /2\D+1\D.*reason-marker/, output.output.slice(-1500));
@@ -604,7 +608,7 @@ test('save problems name the field and the pair within its read set, not catalog
   invalid.read_sets[0]!.library_id = '';
   app.rerender(<IsolateForm key="invalid" catalog={{schema_version: 1, isolates: [invalid]}} editing={invalid}
     onSubmit={async () => {}} onCancel={() => {}} inputActive currentDirectory="/" checkReads={failing} />);
-  await pause(); await pressKey(input, '\x1b[A'); await pause(); await pressKey(input, '\r'); await pause();
+  await pause(); await pressKey(input, '\x1b[A'); await pressKey(input, '\x1b[A'); await pause(); await pressKey(input, '\r'); await pause();
   const frames = stripVTControlCharacters(output.output);
   assert.ok(frames.includes('library ID'), frames.slice(-1500));
   assert.ok(!frames.includes('$.'), 'Catalog paths are not shown to the researcher.');

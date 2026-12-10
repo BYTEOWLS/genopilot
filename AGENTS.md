@@ -25,6 +25,7 @@ Keep the package independent of private research data, machine-specific paths, a
 - Use pnpm for development and dependency management. Keep dependency versions exact.
 - Prefer Node built-ins over additional runtime dependencies.
 - Always use braces for control-flow statements, including single-line `if` branches.
+- Keep ternaries to one simple choice; use `if` blocks instead of nested ternaries or conditional spreads.
 - Honor the Snakemake and interaction boundaries below. The TypeScript application must not implement a second scheduler.
 - Discover workflows through packaged manifests. Never hard-code workflow names, sample names, isolate counts, exclusions, local paths, or private accessions.
 - Resolve packaged resources relative to the installed application rather than the caller's working directory.

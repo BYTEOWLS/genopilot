@@ -11,7 +11,7 @@ import {expandHomeDirectory, PathField} from '../components/path-field.js';
 import {TextField} from '../components/text-field.js';
 import {useHomeSuspension} from '../home-navigation.js';
 import {sanitizeTerminalText} from '../sanitize.js';
-import {EditPage} from '../components/page.js';
+import {ActionLine, EditPage} from '../components/page.js';
 import {Section} from '../components/section.js';
 import {isolateDocumentNames, readGeneralDocuments, type DocumentsLoader} from '../../docs/documents.js';
 import {MarkdownDocumentPage} from '../components/markdown-document-page.js';
@@ -194,19 +194,32 @@ export function IsolateForm({catalog, editing, onSubmit, onCancel, checkReads, i
           activate: () => {updateSet(prefix, current => ({...current, read_pairs: current.read_pairs.filter((_, index) => index !== pairIndex)})); setSelectedId(`${prefix}:name`);}});
       }
     });
-    sectionRows.push({id: `${prefix}:add-pair`, label: 'Add read pair to this set', kind: 'button',
+    sectionRows.push({id: `${prefix}:add-pair`, label: 'Add read pair', kind: 'button',
       activate: () => updateSet(prefix, current => ({...current, read_pairs: [...current.read_pairs, {r1: '', r2: '', trimmed: null}]}))});
     if (sets.length > 1) {
-      sectionRows.push({id: `${prefix}:remove`, label: 'Remove this read set', kind: 'button',
+      sectionRows.push({id: `${prefix}:remove`, label: 'Remove read set', kind: 'button',
         activate: () => {setSets(current => current.filter(item => item.id !== prefix)); setSelectedId('name');}});
     }
     rows.push(...sectionRows.map(row => ({...row, section})));
   });
-  rows.push({id: 'add-set', label: 'Add paired set', kind: 'button', activate: () => {
-    const entry = newReadSet();
-    setSets(current => [...current, entry]);
-    setSelectedId(`${entry.id}:name`);
-  }}, {id: 'save', label: 'Save isolate', kind: 'button', activate: () => {void submit();}});
+  // The save line: Save, then the form's own actions beside it.
+  rows.push({
+    id: 'save',
+    label: 'Save isolate',
+    kind: 'button',
+    activate: () => {
+      void submit();
+    },
+  }, {
+    id: 'add-set',
+    label: 'Add paired set',
+    kind: 'button',
+    activate: () => {
+      const entry = newReadSet();
+      setSets(current => [...current, entry]);
+      setSelectedId(`${entry.id}:name`);
+    },
+  });
   const selectedIndex = Math.max(0, rows.findIndex(row => row.id === selectedId));
   const selected = rows[selectedIndex];
   const typing = selected?.kind === 'text' || selected?.kind === 'path';
@@ -278,7 +291,8 @@ export function IsolateForm({catalog, editing, onSubmit, onCancel, checkReads, i
   const availableLines = Math.max(selected?.section === 'isolate' || selected?.pair !== undefined ? 5 : 4,
     terminalRows - 8 - Math.ceil(110 / Math.max(1, columns)) - problemLines);
   const readSetButtonPadding = availableLines >= 7 ? 1 : 0;
-  const fields = rows.filter(row => row.id !== 'save');
+  const lineActions = rows.filter(row => row.section === undefined && row.id !== 'save');
+  const fields = rows.filter(row => row.section !== undefined);
   const rangeHeight = (start: number, end: number): number => {
     let height = 0;
     for (let index = start; index < end; index++) {
@@ -291,6 +305,11 @@ export function IsolateForm({catalog, editing, onSubmit, onCancel, checkReads, i
       }
       if (newSection || fields[index]?.pair !== fields[index - 1]?.pair) {
         height += (!newSection ? 1 : 0) + (fields[index]?.pair !== undefined ? 1 : 0);
+      }
+      // A read set's own buttons share one line.
+      const setAction = (row: Row | undefined): boolean => row?.kind === 'button' && row.pair === undefined;
+      if (setAction(fields[index]) && !newSection && setAction(fields[index - 1])) {
+        continue;
       }
       height += 1 + (fields[index]?.kind === 'button' && fields[index]?.section?.startsWith('read-set:')
         ? 2 * readSetButtonPadding : 0);
@@ -327,7 +346,6 @@ export function IsolateForm({catalog, editing, onSubmit, onCancel, checkReads, i
       actions: setRows.filter(row => row.pair === undefined && row.kind === 'button'),
     }];
   });
-  const formActions = visibleRows.filter(row => row.section === undefined);
   const windowed = visibleStart > 0 || visibleEnd < fields.length;
 
   if (showHelp) {
@@ -341,6 +359,13 @@ export function IsolateForm({catalog, editing, onSubmit, onCancel, checkReads, i
   return <EditPage title={editing ? `Edit isolate ${editing.id}` : 'New isolate'}
     shortcuts={['Tab/↑/↓ — Field', selected?.kind === 'choice' ? 'Space/←/→ — Change' : 'Enter — Activate button or browse', !typing && '? — Help']}
     back="Cancel" saveLabel="Save isolate" saveSelected={selected?.id === 'save'} saving={saving}
+    actions={lineActions.map(row => ({
+      id: row.id,
+      label: row.label,
+    }))}
+    selectedAction={selected?.id}
+    onSelectAction={setSelectedId}
+    inputActive={inputActive && !saving && !browsing && !showHelp}
     problems={shownProblems}>
     {isolateFields.length > 0 ? (
       <Section title="Isolate details" marginTop={0}>
@@ -357,17 +382,20 @@ export function IsolateForm({catalog, editing, onSubmit, onCancel, checkReads, i
           </Section>
         ))}
         {readSet.actions.length > 0 ? (
-          <Box flexDirection="column" marginTop={readSet.fields.length > 0 || readSet.pairs.length > 0 ? 1 : 0}>
-            {readSet.actions.map(render)}
+          <Box paddingY={readSetButtonPadding} marginTop={readSet.fields.length > 0 || readSet.pairs.length > 0 ? 1 : 0}>
+            <ActionLine
+              actions={readSet.actions.map(row => ({
+                id: row.id,
+                label: row.label,
+              }))}
+              selectedId={selected?.id}
+              onSelect={setSelectedId}
+              inputActive={inputActive && !saving && !browsing && !showHelp}
+            />
           </Box>
         ) : null}
       </Section>
     ))}
-    {formActions.length > 0 ? (
-      <Box flexDirection="column" marginTop={isolateFields.length > 0 || readSetSections.length > 0 ? 1 : 0}>
-        {formActions.map(render)}
-      </Box>
-    ) : null}
     {windowed ? <Text wrap="truncate">
       {visibleStart > 0 ? '↑ ' : ''}{visibleStart + 1}–{visibleEnd} / {fields.length}
       {visibleEnd < fields.length ? ' ↓' : ''}

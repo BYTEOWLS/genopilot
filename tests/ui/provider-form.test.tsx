@@ -15,6 +15,7 @@ const ARROW_DOWN = '\x1b[B';
 const CTRL_U = '\x15';
 const CTRL_X = '\x18';
 const ARROW_RIGHT = '\x1b[C';
+const ARROW_UP = '\x1b[A';
 const keyPath = '/test/secrets/test-key-file';
 
 class TestInput extends PassThrough {
@@ -255,7 +256,7 @@ test('opens the key page from its button beside save and shows the address when 
   await waitFor(() => tab.output.read().includes(`${opened[0]!} manually`), 'the address to be shown');
 });
 
-test('Tab reaches the key page button and ↑/↓ leave the button row', async context => {
+test('Tab and ↑/↓ step through each button', async context => {
   const opened: string[] = [];
   const tab = renderTab(context, {
     open: async url => {
@@ -267,13 +268,18 @@ test('Tab reaches the key page button and ↑/↓ leave the button row', async c
   await press(tab.input, '\t');
   await press(tab.input, '\t');
   await press(tab.input, ENTER);
-  await waitFor(() => opened.length === 1, 'the key page to be opened');
+  await waitFor(() => opened.length === 1, 'the key page to be opened by Tab');
 
-  // ↓ wraps from the button row to the key field, ↓ again returns to Save.
+  // ↓ wraps from the key page button to the key field, then steps to Save and the key page button.
+  await press(tab.input, ARROW_DOWN);
+  await press(tab.input, 'abc');
   await press(tab.input, ARROW_DOWN);
   await press(tab.input, ARROW_DOWN);
   await press(tab.input, ENTER);
-  await rendered(tab.instance);
-  assert.equal(opened.length, 1);
+  await waitFor(() => opened.length === 2, 'the key page to be opened by ↓');
   assert.deepEqual(tab.saved, []);
+
+  await press(tab.input, ARROW_UP);
+  await press(tab.input, ENTER);
+  await waitFor(() => tab.saved.length === 1, 'the key to be saved after ↑ to Save');
 });

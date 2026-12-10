@@ -38,6 +38,7 @@ Manage tooling has separate Tooling and Accession Providers tabs. Provider crede
 | ↑/↓ | Select a row, move between form fields, or scroll. In most lists the selection wraps from the last row to the first. |
 | PageUp/PageDown (or fn + ↑/↓) | Scroll by a page, or move a list's selection by a page |
 | Space, ←/→ | Change the selected choice in a form |
+| ←/→ | Move between buttons on the same line |
 | Ctrl+A | Select all compatible read sets matching the search in the chooser. Press again to deselect them. |
 | Tab, Shift+Tab | Switch tabs, or move between form fields |
 | Enter | Open, choose, or press the selected button |
