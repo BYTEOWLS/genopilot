@@ -285,6 +285,7 @@ export function WelcomeScreen({
         return (
           <OpenRunScreen
             currentDirectory={currentDirectory}
+            genopilot={genoPilotDetails(metadata.version, metadata.igv, metadata.build)}
             onBack={() => setActiveScreenId(undefined)}
             inputActive={columns >= minimumTerminalWidth}
             discoverWorkflows={workflowDiscovery}

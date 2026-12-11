@@ -23,6 +23,7 @@ All notable changes are documented here. Versions follow Semantic Versioning and
 - Protein matches are verified against exported sequences; disagreements are flagged and incomplete evidence is shown as unverified. Assessment-only refresh is available from Run Details.
 - Overview shows inputs, transfer coverage, and protein outcomes; Files lists run copies and original source paths.
 - Validation lists every error and warning with its original line number; Help explains common warnings.
+- Compare two or more runs: their inputs and result metrics side by side, with differences from a baseline. Export all rows as TSV and CSV, or highlighted rows as TSV, CSV, or Excel. Every assessment records its implementation checksums.
 
 ### Annotation sequence comparisons
 
@@ -38,6 +39,7 @@ All notable changes are documented here. Versions follow Semantic Versioning and
 
 - Form buttons share one line with the save button, and a read set's buttons share one line; ←/→ move between them.
 - Removing an accession asks one y/N question that lists its cache folders.
+- Computed percentages show two decimal places.
 
 ### Upgrade notes
 

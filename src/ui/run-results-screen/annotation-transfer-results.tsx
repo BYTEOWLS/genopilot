@@ -9,6 +9,7 @@ import type {AnnotationTransferResult, ResultPath,} from '../../workflows/annota
 import type {TabDefinition} from '../components/tabs.js';
 import {sanitizeTerminalText} from '../sanitize.js';
 import {SectionList, type SectionListItem} from './section-list.js';
+import {formatPercent} from '../../percent.js';
 
 export type AnnotationTransferTabId = 'overview' | 'validation' | 'transfer' | 'evidence' | 'proteins' | 'files' | 'run' | 'citation';
 
@@ -64,7 +65,7 @@ function identitySummary(
   if (value.count === 0) {
     return `unavailable (${sanitizeTerminalText(value.unavailableReason ?? 'no transcript models')})`;
   }
-  return `${String(value.count)} transcript models; min ${(value.minimum! * 100).toFixed(1)}%, mean ${(value.mean! * 100).toFixed(1)}%, max ${(value.maximum! * 100).toFixed(1)}%`;
+  return `${String(value.count)} transcript models; min ${formatPercent(value.minimum!)}, mean ${formatPercent(value.mean!)}, max ${formatPercent(value.maximum!)}`;
 }
 
 function resultPathItem(id: string, label: string, value: ResultPath): SectionListItem {
@@ -122,7 +123,7 @@ function annotationTransferSections(result: AnnotationTransferResult): ResultSec
         {id: 'reference_features_by_type', label: 'Selected reference features by type', value: countMap(transfer.referenceFeaturesByType)},
         {id: 'mapped_features', label: 'Mapped reference features', value: transfer.mappedFeatures},
         {id: 'unmapped_features', label: 'Unmapped reference features', value: transfer.unmappedFeatures},
-        {id: 'mapping_fraction', label: 'Mapped share of selected reference features', value: `${(transfer.mappingFraction * 100).toFixed(1)}%`},
+        {id: 'mapping_fraction', label: 'Mapped share of selected reference features', value: formatPercent(transfer.mappingFraction)},
         {id: 'target_feature_copies', label: 'Target copies (primary and additional)', value: transfer.targetFeatureCopies},
         {id: 'features_with_extra_copies', label: 'Reference features with additional copies', value: transfer.featuresWithExtraCopies},
         {id: 'extra_copies', label: 'Additional target copies', value: transfer.extraCopies},

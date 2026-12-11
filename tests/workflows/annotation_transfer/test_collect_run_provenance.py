@@ -158,6 +158,11 @@ class CollectRunProvenanceTests(unittest.TestCase):
         self.assertEqual(provenance["resources"]["machine"]["cpus"], 8)
         self.assertEqual(provenance["tool_versions"]["configured"], configured)
         self.assertEqual(provenance["tool_versions"]["observed"]["snakemake"]["version"], "9.11.3")
+        scripts = Path(collect.__file__).resolve().parent
+        self.assertEqual(provenance["assessment"]["implementation_checksums"], {
+            name: hashlib.sha256((scripts / name).read_bytes()).hexdigest()
+            for name in ("collect_transfer_metrics.py", "execution_health.py", "protein_assessment.py")
+        })
         self.assertTrue(all("argv" in command for command in provenance["commands"]))
         for role in ("reference", "target"):
             command = next(item for item in provenance["commands"] if item["rule"] == f"resolve_{role}")

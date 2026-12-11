@@ -28,6 +28,7 @@ import {SelectableTable} from '../components/selectable-list.js';
 import {sanitizeTerminalText} from '../sanitize.js';
 import {timingRows} from '../run-timing-rows.js';
 import {mutedColor} from '../theme.js';
+import {formatPercent} from '../../percent.js';
 
 export type ConsensusTabId = 'overview' | 'isolates' | 'cohorts' | 'sites' | 'files' | 'run' | 'citation';
 
@@ -90,10 +91,6 @@ type DateFormatter = (value: string) => string;
 
 function integer(value: number): string {
   return value.toLocaleString('en-US');
-}
-
-function share(value: number): string {
-  return `${(value * 100).toFixed(1)}%`;
 }
 
 function yesNo(value: boolean): string {
@@ -249,7 +246,7 @@ export function isolateTableRows(result: ReferenceConsensusResult): string[][] {
     isolate.derivedFrom ?? '—',
     isolate.state,
     isolate.metrics ? isolate.metrics.meanDepth.toFixed(1) : '—',
-    isolate.metrics ? share(isolate.metrics.callableFraction) : '—',
+    isolate.metrics ? formatPercent(isolate.metrics.callableFraction) : '—',
     isolate.metrics ? integer(isolate.metrics.snps) : '—',
     isolate.metrics ? integer(isolate.metrics.indels) : '—',
     yesNo(votes(isolate, result)),
@@ -287,8 +284,8 @@ function isolateDetailSections(isolate: IsolateResult, result: ReferenceConsensu
   const quality: ParameterRow[] = metrics ? [
     {id: 'isolate.trimmed', label: 'Reads trimmed by the provider', value: metrics.trimmed},
     {id: 'isolates.mean_depth', label: 'Mean depth (reads per base)', value: metrics.meanDepth.toFixed(1)},
-    {id: 'isolate.covered_fraction', label: 'Covered backbone bases', value: share(metrics.coveredFraction)},
-    {id: 'isolates.callable_fraction', label: 'Callable backbone bases', value: share(metrics.callableFraction)},
+    {id: 'isolate.covered_fraction', label: 'Covered backbone bases', value: formatPercent(metrics.coveredFraction)},
+    {id: 'isolates.callable_fraction', label: 'Callable backbone bases', value: formatPercent(metrics.callableFraction)},
     {id: 'isolates.snps', label: 'Single-base changes (SNVs)', value: integer(metrics.snps)},
     {id: 'isolates.indels', label: 'Indels', value: integer(metrics.indels)},
   ] : [];

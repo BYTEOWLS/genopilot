@@ -6,7 +6,7 @@ For compared runs with the same reference, a researcher sees per gene whether it
 
 ## Scope and contract
 
-- Depends on [task 05](05_transfer_run_comparison.md): selection, compatibility, and the export action.
+- Depends on [task 05](done_05_transfer_run_comparison.md): selection, compatibility, and the export action.
 - Available only when all selected runs have identical `resolved/reference.fasta` and `resolved/reference.gff3` checksums. Otherwise the gene level says why and offers no partial join; the researcher can compare a subset of runs that share a reference.
 - Join `results/feature-transfer.tsv` by `reference_id`, primary copy only; additional copies are a count per run. The rated coding-gene set must be equal in all runs; missing or duplicated primary rows are reported as inconsistencies. Non-coding features compare mapped or unmapped only.
 - Main signal, per gene against the baseline: `identical`, `CDS differs, protein same`, `protein differs`, or `not comparable` (missing export, ambiguous transcript correspondence). It is literal equality of the retained gffread exports under `results/sequences/`, as in [task 02](done_02_annotation_transfer_assessment.md): stops are significant and nothing is normalized. It shows differences between targets even where every run differs from the reference in the same way.

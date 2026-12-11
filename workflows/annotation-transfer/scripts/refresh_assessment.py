@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "shared" / "scripts
 from provenance import canonical_json_checksum, sha256_file, utc_now_iso, write_json
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from collect_run_provenance import checksum_record, relevant_configuration
+from collect_run_provenance import assessment_implementation_checksums, checksum_record, relevant_configuration
 
 PENDING = Path("results/.assessment-refresh.pending")
 COMPLETION = Path("provenance/assessment-refresh.json")
@@ -97,8 +97,8 @@ def finish() -> None:
         "completed_at": utc_now_iso(),
         "output_checksums": {name: sha256_file(Path(name)) for name in OUTPUTS},
         "implementation_checksums": {
-            name: sha256_file(Path(__file__).with_name(name))
-            for name in ("collect_transfer_metrics.py", "execution_health.py", "protein_assessment.py", "refresh_assessment.py")
+            **assessment_implementation_checksums(),
+            "refresh_assessment.py": sha256_file(Path(__file__)),
         },
     })
     PENDING.unlink()

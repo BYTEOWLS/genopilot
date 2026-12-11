@@ -15,6 +15,11 @@ export async function recordedArtifacts(runDirectory: string, signal?: AbortSign
     signal?.throwIfAborted();
     throw new Error(`The run has no readable artifact index, so its files cannot be verified: ${path}`, {cause: error});
   }
+  return parseRecordedArtifacts(source, path);
+}
+
+/** The recorded artifacts of an `artifacts.yaml` already read from `path`. */
+export function parseRecordedArtifacts(source: string, path: string): Map<string, RecordedArtifact> {
   const index: unknown = parse(source);
   if (!isRecord(index) || index.schema_version !== 1 || !Array.isArray(index.artifacts)) {
     throw new Error(`Unsupported artifact index: ${path}`);

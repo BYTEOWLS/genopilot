@@ -19,6 +19,7 @@ import type {Shortcut} from '../components/page.js';
 import {isListKey, SelectableTable} from '../components/selectable-list.js';
 import {sanitizeTerminalText} from '../sanitize.js';
 import {mutedColor} from '../theme.js';
+import {formatPercent} from '../../percent.js';
 
 const filterLabels: Record<ProteinFilter, string> = {
   all: 'all coding genes',
@@ -44,7 +45,7 @@ const headerLines = 11;
 
 /** The rated genes in four disjoint groups: group, genes, share, meaning. */
 function summaryTableRows(proteins: NonNullable<AnnotationTransferResult['proteins']>): string[][] {
-  const share = (count: number): string => proteins.ratedGenes === 0 ? '—' : `${(count / proteins.ratedGenes * 100).toFixed(1)}%`;
+  const share = (count: number): string => proteins.ratedGenes === 0 ? '—' : formatPercent(count / proteins.ratedGenes);
   const {exactMatch, nearMatch, needsReview, unverified} = proteins.genesByMatch;
   return [
     ['Exact match', exactMatch.toLocaleString('en-US'), share(exactMatch), 'all primary coding proteins literally identical, including stops'],

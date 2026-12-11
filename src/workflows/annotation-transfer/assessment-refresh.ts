@@ -4,6 +4,7 @@ import {packagedPath} from '../../package-root.js';
 import type {ToolingPaths} from '../../tooling/paths.js';
 import {prepareSnakemakeRun, type SnakemakeRun, type SnakemakeRunMode} from '../execution.js';
 import {RunEventReader} from '../run-events.js';
+import {executionTargets, runTiming, type ExecutionRecord, type RunTiming} from '../run-timing.js';
 import {ANNOTATION_TRANSFER_WORKFLOW_ID, ANNOTATION_TRANSFER_WORKFLOW_VERSION, parseAnnotationTransferConfiguration} from './configuration.js';
 import type {WorkflowManifest} from '../manifest.js';
 
@@ -15,6 +16,17 @@ export function supportsAssessmentRefresh(manifest: WorkflowManifest): boolean {
 export async function readAssessmentRefreshCpus(runDirectory: string): Promise<number> {
   const configuration = parseAnnotationTransferConfiguration(await readFile(join(runDirectory, 'config.yaml'), 'utf8'));
   return configuration.resources.effective_cpus;
+}
+
+/** What a refresh asks Snakemake for, which also tells its executions apart from the run's own. */
+const ASSESSMENT_REFRESH_TARGET = 'provenance/assessment-refresh.json';
+
+/**
+ * The run's own timing: an assessment refresh records its execution in the same file, but it is
+ * not part of the transfer, so it neither lengthens the run nor moves its finish.
+ */
+export function transferRunTiming(executions: readonly ExecutionRecord[]): RunTiming | undefined {
+  return runTiming(executions.filter(execution => !executionTargets(execution, ASSESSMENT_REFRESH_TARGET)));
 }
 
 export const assessmentRefreshRules = [
@@ -38,7 +50,7 @@ export function prepareAssessmentRefresh({runDirectory, mode, cores, paths}: {
     configurationPath: join(runDirectory, 'config.yaml'),
     snakefilePath: packagedPath('workflows/annotation-transfer/assessment.smk'),
     cores,
-    targets: ['provenance/assessment-refresh.json'],
+    targets: [ASSESSMENT_REFRESH_TARGET],
     forceRules: ['begin_assessment_refresh', 'summarize_annotation_transfer'],
     logDirectory: 'logs/assessment-refresh',
     recordDryRunEvents: true,

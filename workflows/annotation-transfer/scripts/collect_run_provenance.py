@@ -10,7 +10,8 @@ the same provenance contract as TUI-driven execution:
   --provenance  the run and its effective configuration, requested and
                 effective resources, the command of every stage, configured
                 and observed tool versions, and the provenance of the resolved
-                reference and target inputs
+                reference and target inputs, and the checksums of the scripts
+                that computed the assessment
 
 Only Python's standard library is used by the implementation and its tests.
 """
@@ -45,6 +46,13 @@ from provenance import (  # noqa: E402
 SCHEMA_VERSION = 1
 # This workflow's rule environments; with the shared ones they hold every pin it records.
 ENVS_DIRS = [Path(__file__).resolve().parent.parent / "envs", SHARED_ENVS_DIR]
+# The scripts that compute the assessment; runs are comparable only when these are equal.
+ASSESSMENT_SCRIPTS = ("collect_transfer_metrics.py", "execution_health.py", "protein_assessment.py")
+
+
+def assessment_implementation_checksums() -> dict[str, str]:
+    directory = Path(__file__).resolve().parent
+    return {name: sha256_file(directory / name) for name in ASSESSMENT_SCRIPTS}
 
 
 def sha256_directory(path: Path) -> tuple[str, int, int]:
@@ -405,6 +413,8 @@ def main(argv: list[str] | None = None) -> int:
             },
         },
         "inputs": input_provenance,
+        # Recorded by every assessment, fresh or refreshed, so runs can be compared.
+        "assessment": {"implementation_checksums": assessment_implementation_checksums()},
         "artifact_index": {
             "path": args.artifacts.as_posix(),
             "checksum": {"algorithm": CHECKSUM_ALGORITHM, "value": sha256_file(args.artifacts)},

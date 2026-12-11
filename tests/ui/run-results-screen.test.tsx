@@ -266,7 +266,7 @@ test('presents compatible run metadata, scientific metrics, and direct result pa
     const [overview, transfer, , , , files, details] = frames;
     // Overview summarizes the science; technical metadata and paths stay on their own tabs.
     assert.ok(!overview!.includes('annotation-transfer@1') && overview!.includes('131'));
-    for (const value of ['/data/reference.fa', '/data/reference.gff3', '/data/target.fa', '137', '95.6%', '117', '120', '99%']) {
+    for (const value of ['/data/reference.fa', '/data/reference.gff3', '/data/target.fa', '137', '95.62%', '117', '120', '99%']) {
       assert.ok(overview!.includes(value), `missing ${value}`);
     }
     assert.ok(transfer!.includes('131') && !transfer!.includes('annotation-transfer@1'));
@@ -285,10 +285,10 @@ test('presents compatible run metadata, scientific metrics, and direct result pa
       'formatted:2026-09-05T20:12:00.000Z',
       '137',
       '131',
-      '95.6%',
-      '91.0%',
-      '96.0%',
-      '100.0%',
+      '95.62%',
+      '91.00%',
+      '96.00%',
+      '100.00%',
       'No protein values.',
       '/runs/result-42',
       'results/feature-transfer.tsv',
@@ -781,7 +781,7 @@ test('the Proteins tab lists the genes in review order and opens and closes a ge
     await pressKey(screen.input, ENTER);
     await screen.settle();
     const detail = screen.frame();
-    assert.ok(detail.includes('gene-frame-target') && detail.includes('LiftOn_chaining_algorithm') && detail.includes('60.0%'));
+    assert.ok(detail.includes('gene-frame-target') && detail.includes('LiftOn_chaining_algorithm') && detail.includes('60.00%'));
     assert.ok(!detail.includes('gene-low'));
 
     await pressKey(screen.input, 'c');
@@ -804,11 +804,11 @@ test('the Proteins tab lists the genes in review order and opens and closes a ge
     await screen.settle();
     await pressKey(screen.input, ENTER);
     await screen.settle();
-    assert.ok(screen.frame().includes('97.0%'), 'the arrow keys move the selection');
+    assert.ok(screen.frame().includes('97.00%'), 'the arrow keys move the selection');
 
     for (const [key, identity, reason] of [
-      [ARROW_DOWN, '60.0%', 'the arrow keys wrap around at the end'],
-      [PAGE_DOWN, '97.0%', 'the page keys move the selection'],
+      [ARROW_DOWN, '60.00%', 'the arrow keys wrap around at the end'],
+      [PAGE_DOWN, '97.00%', 'the page keys move the selection'],
     ] as const) {
       await pressKey(screen.input, ESCAPE);
       await screen.settle();
