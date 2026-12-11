@@ -81,6 +81,11 @@ export function formatMemory(bytes: number): string {
   return `${gigabytes < 10 ? gigabytes.toFixed(1) : String(Math.round(gigabytes))} GB`;
 }
 
+/** A machine's CPUs, memory, CPU model, platform, and architecture on one line. */
+export function machineSummary(machine: MachineDetails): string {
+  return `${String(machine.cpus)} CPUs, ${formatMemory(machine.memory_bytes)} · ${machine.cpu_model} · ${machine.platform} ${machine.architecture}`;
+}
+
 /** Formats disk sizes in decimal units, as file browsers and `df -H` show them. */
 export function formatBytes(bytes: number): string {
   const units = ['B', 'kB', 'MB', 'GB', 'TB'];

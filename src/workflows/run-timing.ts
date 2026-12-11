@@ -113,9 +113,20 @@ function isExecutionRecord(value: unknown): value is ExecutionRecord {
 
 /** The run's recorded executions; a missing or unreadable file has none, and a malformed entry is skipped. */
 export async function readExecutionRecords(runDirectory: string): Promise<ExecutionRecord[]> {
+  let source: string;
+  try {
+    source = await readFile(join(runDirectory, RUN_TIMING_FILENAME), 'utf8');
+  } catch {
+    return [];
+  }
+  return parseExecutionRecords(source);
+}
+
+/** The executions of a timing file's content; malformed content has none, and a malformed entry is skipped. */
+export function parseExecutionRecords(source: string): ExecutionRecord[] {
   let parsed: unknown;
   try {
-    parsed = parse(await readFile(join(runDirectory, RUN_TIMING_FILENAME), 'utf8'));
+    parsed = parse(source);
   } catch {
     return [];
   }

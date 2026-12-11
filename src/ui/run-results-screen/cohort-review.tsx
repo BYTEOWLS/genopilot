@@ -19,6 +19,7 @@ import {ParameterList, type ParameterRow} from '../components/parameter-list.js'
 import {Table} from '../components/table.js';
 import {useHomeSuspension} from '../home-navigation.js';
 import {mutedColor} from '../theme.js';
+import {formatPercent} from '../../percent.js';
 
 type SettingRow =
   | 'backbone'
@@ -75,10 +76,6 @@ function savedSettings(settings: CohortSettings, minCallable: number): CohortSet
 function cycle<T>(values: readonly T[], current: T, offset: 1 | -1): T {
   const index = values.indexOf(current);
   return values[(index + offset + values.length) % values.length] as T;
-}
-
-function share(value: number): string {
-  return `${(value * 100).toFixed(1)}%`;
 }
 
 /** An issue of a refused decision, named by the field it concerns instead of its YAML path. */
@@ -248,8 +245,8 @@ export function CohortReviewScreen({
     isolate.derivedFrom ?? '—',
     isolate.state,
     isolate.metrics ? isolate.metrics.meanDepth.toFixed(1) : '—',
-    isolate.metrics ? share(isolate.metrics.coveredFraction) : '—',
-    isolate.metrics ? share(isolate.metrics.callableFraction) : '—',
+    isolate.metrics ? formatPercent(isolate.metrics.coveredFraction) : '—',
+    isolate.metrics ? formatPercent(isolate.metrics.callableFraction) : '—',
     isolate.metrics ? String(isolate.metrics.snps) : '—',
     isolate.metrics ? String(isolate.metrics.indels) : '—',
   ]);

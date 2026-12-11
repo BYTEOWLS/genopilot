@@ -10,7 +10,7 @@ Download and inspect genomes from the catalog, transparently prepare VEuPathDB a
 - [x] [Trustworthy annotation-transfer assessment](done_02_annotation_transfer_assessment.md).
 - [x] [Site-specific VEuPathDB annotation preparation](done_03_veupathdb_gff3_normalization.md).
 - [ ] [Annotation review marking](04_annotation_review_marking.md).
-- [ ] [Annotation-transfer run comparison](05_transfer_run_comparison.md).
+- [x] [Annotation-transfer run comparison](done_05_transfer_run_comparison.md).
 - [ ] [Annotation-transfer gene comparison](06_transfer_gene_comparison.md).
 - [ ] [Review verdict adoption](07_review_verdict_adoption.md).
 
@@ -28,12 +28,14 @@ NCBI also exposes independently selectable protein FASTA, with verified protein-
 6. Provider help is packaged and available from global Help and contextual provider/catalog actions, including key setup, website links, and exact discovery/search scope. The registry is exported as `accessionSources`.
 7. Deliver [annotation-transfer execution health, sequence-backed protein assessment, and explicit assessment-only refresh](done_02_annotation_transfer_assessment.md) in that task's delivery order.
 8. Deliver [site-specific VEuPathDB annotation preparation](done_03_veupathdb_gff3_normalization.md): targeted feature/biotype normalization, retained originals, transparent reporting, and fresh-run verification. No feature-types file integration or migration.
-9. Deliver the [annotation-transfer run comparison](05_transfer_run_comparison.md), then the [gene comparison](06_transfer_gene_comparison.md); both need task 02's assessment.
+9. Deliver the [annotation-transfer run comparison](done_05_transfer_run_comparison.md), then the [gene comparison](06_transfer_gene_comparison.md); both need task 02's assessment.
 10. Deliver [annotation review marking](04_annotation_review_marking.md) on the review list task 02 produces.
 11. Deliver [review verdict adoption](07_review_verdict_adoption.md) on marking and the gene comparison.
 12. Run final release verification before release preparation.
 
 Task 03 is complete: all supported sites explicitly select automatic annotation preparation, with retained originals, per-artifact evidence, and separate notices. Synthetic, packaged/offline resolver, authenticated FungiDB, and fresh self-transfer checks pass. The fresh transfer remains completed with warnings and sequence-review findings; see the task's verification evidence. Other sites' normalization is not live-verified.
+
+Task 05 is complete: run comparison from the run list with required-field refusal, species confirmation, input marks, baseline differences, and an explicit export; every assessment records its implementation checksums.
 
 Task 02 is complete: degraded LiftOn execution agrees across results, the run list, and the finished run; sequence-backed protein groups and explicit assessment-only refresh pass Python, direct-Snakemake, and CLI tests.
 

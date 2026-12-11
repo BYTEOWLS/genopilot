@@ -11,6 +11,8 @@ export type ParameterRow = {
   value: string;
   /** Shown muted, e.g. for a fact NCBI did not report or an empty optional field. */
   muted?: boolean;
+  /** The value's colour, such as yellow for a note to heed; it takes precedence over `muted`. */
+  color?: string;
   /** Present for a row the researcher can edit; it becomes a text field while selected. */
   edit?: {defaultValue: string; placeholder?: string; onChange: (value: string) => void};
   /** A row the form changes with its own keys, such as a choice; it is selectable but never a text field. */
@@ -60,7 +62,7 @@ export function ParameterList({
                   onChange={row.edit.onChange}
                 />
               ) : (
-                <Text color={row.muted ? mutedColor : undefined} wrap="wrap">{sanitizeTerminalText(row.value)}</Text>
+                <Text color={row.color ?? (row.muted ? mutedColor : undefined)} wrap="wrap">{sanitizeTerminalText(row.value)}</Text>
               )}
             </Box>
           </Box>
