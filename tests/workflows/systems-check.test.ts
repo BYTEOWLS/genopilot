@@ -11,6 +11,7 @@ import {
   formatBytes,
   formatMemory,
   formatRoughDuration,
+  formatRoughDurationRange,
   recordRunRate,
   recordsRunRates,
   systemsCheckReview,
@@ -92,6 +93,11 @@ test('rounds an estimated duration to minutes, or hours and minutes', () => {
   assert.equal(formatRoughDuration(10), '1 min');
   assert.equal(formatRoughDuration(42 * 60 + 20), '42 min');
   assert.equal(formatRoughDuration(3 * 3600 + 5 * 60), '3 h 5 min');
+});
+
+test('shows one approximate duration when both ends of the range round alike', () => {
+  assert.equal(formatRoughDurationRange(20, 70), '~1 min');
+  assert.equal(formatRoughDurationRange(42 * 60, 90 * 60), '42 min to 1 h 30 min');
 });
 
 const manifest: WorkflowManifest = {

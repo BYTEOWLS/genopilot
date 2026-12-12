@@ -104,6 +104,13 @@ export function formatRoughDuration(seconds: number): string {
   return minutes < 60 ? `${String(minutes)} min` : `${String(Math.floor(minutes / 60))} h ${String(minutes % 60)} min`;
 }
 
+/** A rough duration range, or one approximate value when both ends round alike, e.g. `~1 min`. */
+export function formatRoughDurationRange(low: number, high: number): string {
+  const from = formatRoughDuration(low);
+  const to = formatRoughDuration(high);
+  return from === to ? `~${from}` : `${from} to ${to}`;
+}
+
 /**
  * The start page's rows, with warnings when the estimated peak disk need exceeds the free space or
  * a measured run's peak memory exceeds the installed memory. It never blocks the run: the
@@ -149,7 +156,7 @@ export function systemsCheckReview(
       : `, with ${String(measured.effectiveCpus)} CPUs`;
     rows.push({
       label: 'Estimated duration',
-      value: `${formatRoughDuration(measured.durationSeconds.low)} to ${formatRoughDuration(measured.durationSeconds.high)}` +
+      value: formatRoughDurationRange(measured.durationSeconds.low, measured.durationSeconds.high) +
         ` (from run ${measured.runId}${cpus})`,
     });
     if (measured.peakMemoryBytes !== undefined) {
