@@ -196,6 +196,11 @@ if mode != "missing-evidence":
 )
 (stats / "unmapped_features.txt").write_text("", encoding="utf-8")
 (stats / "extra_copy_features.txt").write_text("", encoding="utf-8")
+(diagnostics / "score.txt").write_text(
+    "mrna1\t1.0\t1.0\t1.0\t1.0\tLiftoff\tidentical\tchr1:1031-1430\n"
+    "mrna2\t1.0\t1.0\t1.0\t1.0\tLiftoff\tidentical\tchr2:831-1130\n",
+    encoding="utf-8",
+)
 for suffix in ("liftoff", "miniprot"):
     side_directory = output.parent / f"lifton_output{suffix}"
     side_directory.mkdir(parents=True, exist_ok=True)

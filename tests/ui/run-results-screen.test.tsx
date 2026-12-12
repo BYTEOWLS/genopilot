@@ -117,8 +117,8 @@ function compatibleResult(): CompatibleAnnotationTransferResult {
         transferMethodsByTargetCopy: {Liftoff: 123, miniprot: 11},
         changedPrimaryProteinCodingFeatures: 19,
         mutationClassificationsByTargetCopy: {frameshift: 4, nonsynonymous: 15},
-        dnaIdentityByTranscriptModel: {unit: 'transcript_model', count: 20, minimum: 0.91, mean: 0.96, maximum: 1},
-        proteinIdentityByTranscriptModel: {unit: 'transcript_model', count: 0, minimum: null, mean: null, maximum: null, unavailableReason: 'No protein values.'},
+        dnaIdentityByTranscriptModel: {unit: 'transcript_model', count: 20, minimum: 0.91, mean: 0.96, maximum: 1, roundedCount: 0},
+        proteinIdentityByTranscriptModel: {unit: 'transcript_model', count: 0, minimum: null, mean: null, maximum: null, unavailableReason: 'No protein values.', roundedCount: 0},
       },
       validation: {status: 'passed', errors: 0, warnings: 1},
       proteins: {

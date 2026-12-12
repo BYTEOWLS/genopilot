@@ -133,11 +133,12 @@ test('requires the fixed same-species LiftOn profile', () => {
   assert.ok(issues.some(issue => issue.path === '$.lifton.profile'));
 });
 
-test('requires a minimum protein identity from 0 to 100 percent', () => {
-  for (const value of [0, 99, 100]) {
+test('requires a minimum protein identity from 0 to 100 percent with at most two decimal places', () => {
+  for (const value of [0, 98.5, 99, 99.99, 100]) {
     assert.equal(validateAnnotationTransferConfiguration(configuration({review: {minimum_protein_identity: value}})).review.minimum_protein_identity, value);
   }
-  for (const review of [{minimum_protein_identity: 101}, {minimum_protein_identity: -1}, {minimum_protein_identity: 98.5},
+  for (const review of [{minimum_protein_identity: 101}, {minimum_protein_identity: -1}, {minimum_protein_identity: 99.999},
+    {minimum_protein_identity: 100.01}, {minimum_protein_identity: 1e-7}, {minimum_protein_identity: '99'},
     {minimum_protein_identity: Number.NaN}, {}, undefined]) {
     const issues = validationIssues(configuration({review}));
     assert.ok(issues.some(issue => issue.path.startsWith('$.review')), JSON.stringify(review));

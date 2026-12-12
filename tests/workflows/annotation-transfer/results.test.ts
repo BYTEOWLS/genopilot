@@ -217,12 +217,28 @@ test('rejects unsupported summary and metrics schema versions', async () => {
   }
 });
 
+test('reads how many protein identities LiftOn reported only rounded', async () => {
+  const summary = validSummary();
+  const metrics = (summary.metrics as Record<string, unknown>).payload as Record<string, unknown>;
+  (metrics.transfer as Record<string, unknown>).protein_identity_by_transcript_model =
+    {unit: 'transcript_model', count: 3, minimum: 0.9, mean: 0.95, maximum: 0.9996, rounded_count: 1};
+  const loaded = await loadWorkflowResult(await prepareRun(summary), manifest());
+  assert.ok(isAnnotationTransferResult(loaded));
+  assert.equal(loaded.result.transfer.proteinIdentityByTranscriptModel.roundedCount, 1);
+});
+
 test('rejects malformed or contradictory workflow-specific metrics', async () => {
   for (const mutate of [
     (transfer: Record<string, unknown>) => { transfer.mapped_features = -1; },
     (transfer: Record<string, unknown>) => { transfer.mapping_fraction = 0.5; },
     (transfer: Record<string, unknown>) => {
       (transfer.dna_identity_by_transcript_model as Record<string, unknown>).maximum = 1.1;
+    },
+    (transfer: Record<string, unknown>) => {
+      (transfer.dna_identity_by_transcript_model as Record<string, unknown>).rounded_count = -1;
+    },
+    (transfer: Record<string, unknown>) => {
+      delete (transfer.protein_identity_by_transcript_model as Record<string, unknown>).rounded_count;
     },
   ]) {
     const summary = validSummary();
@@ -417,12 +433,19 @@ test('marks interrupted refreshes as incomplete instead of trusting a stale save
   assert.equal(loaded.shell.status.variant, 'error');
 });
 
+test('reads a minimum protein identity with decimal places', async () => {
+  const loaded = await loadWorkflowResult(await prepareRun(withProteins(value => ({...value, minimum_protein_identity_percent: 99.99}))), manifest());
+  assert.ok(isAnnotationTransferResult(loaded));
+  assert.equal(loaded.result.proteins?.minimumProteinIdentityPercent, 99.99);
+});
+
 test('rejects a protein rating whose counts disagree or lack a category', async () => {
   for (const change of [
     (value: typeof proteins) => ({...value, rated_genes: 3}),
     (value: typeof proteins) => ({...value, genes_by_category: {...value.genes_by_category, unchanged: undefined}}),
     (value: typeof proteins) => ({...value, genes_by_review_reason: {...value.genes_by_review_reason, other: 1}}),
     (value: typeof proteins) => ({...value, minimum_protein_identity_percent: 101}),
+    (value: typeof proteins) => ({...value, minimum_protein_identity_percent: '99'}),
     (value: typeof proteins) => ({...value, unresolved_target_bases: 7}),
     (value: typeof proteins) => ({...value, genes_by_match: {exact_match: 1, near_match: 0, needs_review: 1}}),
   ]) {

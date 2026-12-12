@@ -65,7 +65,8 @@ function identitySummary(
   if (value.count === 0) {
     return `unavailable (${sanitizeTerminalText(value.unavailableReason ?? 'no transcript models')})`;
   }
-  return `${String(value.count)} transcript models; min ${formatPercent(value.minimum!)}, mean ${formatPercent(value.mean!)}, max ${formatPercent(value.maximum!)}`;
+  const rounded = value.roundedCount ? `; ${String(value.roundedCount)} rounded to 0.1%` : '';
+  return `${String(value.count)} transcript models; min ${formatPercent(value.minimum!)}, mean ${formatPercent(value.mean!)}, max ${formatPercent(value.maximum!)}${rounded}`;
 }
 
 function resultPathItem(id: string, label: string, value: ResultPath): SectionListItem {

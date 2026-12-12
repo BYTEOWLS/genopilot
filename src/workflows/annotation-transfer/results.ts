@@ -31,6 +31,8 @@ type IdentitySummary = {
   mean: number | null;
   maximum: number | null;
   unavailableReason?: string;
+  /** Transcript models whose identity LiftOn reported only rounded to three decimals. */
+  roundedCount: number;
 };
 
 export type AnnotationTransferResult = {
@@ -212,7 +214,7 @@ function identitySummary(value: unknown, path: string, issues: Issues): Identity
   if (!source) {
     return undefined;
   }
-  fields(source, ['unit', 'count', 'minimum', 'mean', 'maximum', 'unavailable_reason'], path, issues);
+  fields(source, ['unit', 'count', 'minimum', 'mean', 'maximum', 'unavailable_reason', 'rounded_count'], path, issues);
   if (source.unit !== 'transcript_model') {
     issues.push({path: `${path}.unit`, message: "must equal 'transcript_model'"});
   }
@@ -225,6 +227,7 @@ function identitySummary(value: unknown, path: string, issues: Issues): Identity
   const unavailableReason = source.unavailable_reason === undefined
     ? undefined
     : stringValue(source.unavailable_reason, `${path}.unavailable_reason`, issues);
+  const roundedCount = count(source.rounded_count, `${path}.rounded_count`, issues);
 
   if (parsedCount === 0) {
     if (minimum !== null || mean !== null || maximum !== null || !unavailableReason) {
@@ -242,10 +245,14 @@ function identitySummary(value: unknown, path: string, issues: Issues): Identity
       }
     }
   }
-  if (parsedCount === undefined || minimum === undefined || mean === undefined || maximum === undefined) {
+  if (parsedCount === undefined || minimum === undefined || mean === undefined || maximum === undefined || roundedCount === undefined) {
     return undefined;
   }
-  return {unit: 'transcript_model', count: parsedCount, minimum, mean, maximum, ...(unavailableReason ? {unavailableReason} : {})};
+  const summary: IdentitySummary = {unit: 'transcript_model', count: parsedCount, minimum, mean, maximum, roundedCount};
+  if (unavailableReason) {
+    summary.unavailableReason = unavailableReason;
+  }
+  return summary;
 }
 
 function safeRelativePath(value: unknown, path: string, runDirectory: string, issues: Issues): ResultPath | undefined {
@@ -389,9 +396,12 @@ function parseProteins(value: unknown, issues: Issues): AnnotationTransferResult
     }
     return counts as Record<Key, number>;
   };
-  const minimumProteinIdentityPercent = c('minimum_protein_identity_percent');
-  if (minimumProteinIdentityPercent !== undefined && minimumProteinIdentityPercent > 100) {
-    issues.push({path: `${path}.minimum_protein_identity_percent`, message: 'must not exceed 100'});
+  const percent = source.minimum_protein_identity_percent;
+  let minimumProteinIdentityPercent: number | undefined;
+  if (typeof percent === 'number' && Number.isFinite(percent) && percent >= 0 && percent <= 100) {
+    minimumProteinIdentityPercent = percent;
+  } else {
+    issues.push({path: `${path}.minimum_protein_identity_percent`, message: 'must be a number from 0 to 100'});
   }
   const ratedGenes = c('rated_genes');
   const genesByCategory = keyed('genes_by_category', proteinCategories);

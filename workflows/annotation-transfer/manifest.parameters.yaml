@@ -84,7 +84,7 @@ parameters:
   - id: minimum-protein-identity
     label: Minimum protein identity (%)
     section: Workflow options
-    kind: integer
+    kind: number
     required: true
     default: '99'
     hidden: false

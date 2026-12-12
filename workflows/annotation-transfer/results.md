@@ -94,8 +94,8 @@ With different references, differences can also come from the reference assembly
 |---|---|
 | Coding reference features with a protein change or loss in the primary copy | Mapped protein-coding reference features whose primary target copy carries at least one mutation class other than `identical` or `synonymous`: its predicted protein differs from the reference, or the transcript or protein could not be aligned at all (`full_transcript_loss`, `no_protein`). Classes found only on additional copies do not count. |
 | Target copies by mutation class | For each LiftOn mutation class (see *Mutation classes* below), the number of target copies with at least one transcript carrying it. These are not counts of individual mutation events, and one copy can carry several classes, so the counts can add up to more than the number of target copies. |
-| DNA identity per transcript model | LiftOn aligns each transferred transcript sequence to its reference transcript and records the share of identical aligned positions as `dna_identity`. The summary gives the minimum, mean, and maximum over all transcript models carrying that value; 100% means the transcript sequence is unchanged. |
-| Protein identity per transcript model | LiftOn translates each transferred coding transcript and records the share of identical aligned amino acids against the reference protein as `protein_identity`. Non-coding transcripts carry no value. The summary gives the minimum, mean, and maximum over all transcript models carrying it. Protein identity can stay at 100% while DNA identity is lower, because synonymous changes do not alter the protein. |
+| DNA identity per transcript model | LiftOn aligns each transferred transcript sequence to its reference transcript and records the share of identical aligned positions as `dna_identity`. Like protein identity below, the summary reads it unrounded from `score.txt`. It gives the minimum, mean, and maximum over all transcript models carrying that value; 100% means the transcript sequence is unchanged. |
+| Protein identity per transcript model | LiftOn translates each transferred coding transcript and records the share of identical aligned amino acids against the reference protein as `protein_identity`. Non-coding transcripts carry no value. The GFF3 attribute is rounded to three decimals, so `1.000` can hide a changed amino acid; the summary therefore reads the unrounded value from LiftOn's `lifton_output/score.txt`. A transcript model without a row there, added by LiftOn after it wrote that file, keeps the rounded value and is counted as *rounded to 0.1%*. The summary gives the minimum, mean, and maximum over all transcript models carrying it. Protein identity can stay at 100% while DNA identity is lower, because synonymous changes do not alter the protein. |
 
 ### Target sequence
 
@@ -381,8 +381,8 @@ Click a transferred transcript to see LiftOn's attributes:
 
 | Attribute | Meaning |
 |---|---|
-| `protein_identity` | The share of identical aligned amino acids between the transferred and the reference protein; 1.000 is identical. |
-| `dna_identity` | The share of identical aligned bases between the transferred and the reference transcript. |
+| `protein_identity` | The share of identical aligned amino acids between the transferred and the reference protein, rounded to three decimals: 1.000 means at least 0.9995. |
+| `dna_identity` | The share of identical aligned bases between the transferred and the reference transcript, rounded to three decimals. |
 | `mutation` | The transcript's mutation classes, separated by commas; see *Mutation classes* above. |
 | `status` | How LiftOn obtained the transcript; see *Transfer methods* above. |
 

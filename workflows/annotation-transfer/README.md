@@ -22,7 +22,7 @@ When reference and target name the same remote genome, Snakemake resolves them o
 | Parameter | Default | Meaning |
 |---|---|---|
 | LiftOn profile | same-species | Fixed: LiftOn's defaults for genomes of the same species. No tuning options are exposed. |
-| Minimum protein identity | 99% | A coding gene whose transferred protein matches the reference protein less closely, in its least similar transcript, is listed for review. Only the summary step uses it. |
+| Minimum protein identity | 99% | A coding gene whose transferred protein matches the reference protein less closely, in its least similar transcript, is listed for review. Up to two decimal places, such as 99.99. Only the summary step uses it. |
 
 The output directory, run name and description, and CPU allocation are recorded with the run but do not change its results.
 

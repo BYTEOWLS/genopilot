@@ -3,6 +3,7 @@ import csv
 import json
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 
 from ._load import load_script
@@ -31,6 +32,12 @@ chrC	LiftOn	sequence_feature	901	920	.	+	.	ID=note1
 chrC	LiftOn	sequence_feature	941	960	.	+	.	ID=note1
 """
 
+
+# LiftOn's unrounded identities; mrna2_1 has no row, like a transcript added after score.txt was written.
+SCORES = (
+    "mrna1\t1.0\t1.0\t0.9904\t0.9996\tLiftoff\tsynonymous\tchrA:11-110\n"
+    "mrna2\t0.91\t0.93\t0.91\t0.93\tLiftOn_miniprot\tframeshift;stop_missing\tchrB:501-600\n"
+)
 
 TARGET_FASTA = ">chrA\n" + "A" * 1000 + "\n>chrB\n" + "C" * 1000 + "\n>chrC\n" + "G" * 1000 + "\n"
 
@@ -76,6 +83,7 @@ class CollectTransferMetricsTests(unittest.TestCase):
             encoding="utf-8",
         )
         (intermediate / "auto_feature_types.txt").write_text("gene\n", encoding="utf-8")
+        (diagnostics / "score.txt").write_text(SCORES, encoding="utf-8")
         (stats / "completeness_by_feature_type.txt").write_text(
             "feature_type\tn_reference\tn_lifted\tn_missed\tn_extra_copies\tn_target\tpct_recovered\n"
             "gene\t3\t2\t1\t1\t3\t0.66667\n",
@@ -96,7 +104,7 @@ class CollectTransferMetricsTests(unittest.TestCase):
             raw_gff3=raw,
             validation=validation,
             target_fasta=target_fasta,
-            minimum_protein_identity=99,
+            minimum_protein_identity=Decimal("99"),
             unresolved_bed=temp_dir / "results" / "target-unresolved.bed",
             diagnostics=diagnostics,
             details=temp_dir / "results" / "feature-transfer.tsv",
@@ -197,6 +205,7 @@ class CollectTransferMetricsTests(unittest.TestCase):
                     str(args.diagnostics / "stats" / "unmapped_features.txt"),
                     str(args.diagnostics / "stats" / "extra_copy_features.txt"),
                     str(args.diagnostics / "intermediate_files" / "auto_feature_types.txt"),
+                    str(args.diagnostics / "score.txt"),
                 ],
             )
 
@@ -429,6 +438,51 @@ class CollectTransferMetricsTests(unittest.TestCase):
             ):
                 collect_transfer_metrics.collect(args)
 
+    def test_reads_unrounded_identities_from_scores(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            args = self.prepare(Path(tmp))
+            args.minimum_protein_identity = Decimal("100")
+
+            metrics, _summary, rows, _unresolved = collect_transfer_metrics.collect(args)
+
+            # GFF3 rounds 0.9996 to 1.000; the unrounded score lies below a 100% threshold.
+            self.assertEqual(rows[0]["minimum_protein_identity"], 0.9996)
+            self.assertIn("below_threshold", rows[0]["review_reasons"])
+            summary = metrics["transfer"]["protein_identity_by_transcript_model"]
+            self.assertEqual(summary["minimum"], 0.9)
+            self.assertEqual(summary["maximum"], 0.9996)
+            self.assertEqual(summary["rounded_count"], 1)
+            self.assertEqual(rows[0]["minimum_dna_identity"], 0.9904)
+            dna = metrics["transfer"]["dna_identity_by_transcript_model"]
+            self.assertEqual((dna["maximum"], dna["rounded_count"]), (0.9904, 0))
+
+    def test_rejects_scores_that_disagree_with_the_gff3(self) -> None:
+        for scores, message in (
+            (SCORES.replace("0.9996", "0.98"), "protein_identity '0.98' of 'mrna1' does not match"),
+            (SCORES.replace("0.9904", "0.98"), "dna_identity '0.98' of 'mrna1' does not match"),
+            (SCORES + SCORES.splitlines()[0] + "\n", "duplicate transcript"),
+            ("mrna1\t1.0\n", "expected 8"),
+            (None, "missing"),
+        ):
+            with self.subTest(message=message), tempfile.TemporaryDirectory() as tmp:
+                args = self.prepare(Path(tmp))
+                path = args.diagnostics / "score.txt"
+                if scores is None:
+                    path.unlink()
+                else:
+                    path.write_text(scores, encoding="utf-8")
+                with self.assertRaisesRegex(collect_transfer_metrics.SummaryError, message):
+                    collect_transfer_metrics.collect(args)
+
+    def test_compares_a_two_decimal_threshold_exactly(self) -> None:
+        threshold = Decimal("99.99")
+        below = collect_transfer_metrics.review_reasons("unchanged", 0.9998, 0, threshold)
+        equal = collect_transfer_metrics.review_reasons("unchanged", 0.9999, 0, threshold)
+        self.assertEqual(below, ["below_threshold"])
+        self.assertEqual(equal, [])
+        # 0.07 / 100 as binary floats exceeds 0.0007, which would list an equal identity.
+        self.assertEqual(collect_transfer_metrics.review_reasons("unchanged", 0.0007, 0, Decimal("0.07")), [])
+
     def test_rates_primary_coding_copies_and_leaves_other_rows_empty(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             args = self.prepare(Path(tmp))
@@ -476,6 +530,7 @@ class CollectTransferMetricsTests(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
+            (args.diagnostics / "score.txt").write_text(SCORES.replace("0.9996", "0.995"), encoding="utf-8")
 
             metrics, _summary, rows, _unresolved = collect_transfer_metrics.collect(args)
 

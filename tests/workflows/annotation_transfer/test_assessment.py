@@ -134,7 +134,7 @@ class ProteinAssessmentTests(unittest.TestCase):
             write_evidence(directory, [option(target="MV*")])
             metrics, _, rows, _ = collector.collect(args)
             self.assertEqual(rows[0]["protein_category"], "unchanged")
-            self.assertEqual(rows[0]["minimum_protein_identity"], 1.0)
+            self.assertEqual(rows[0]["minimum_protein_identity"], 0.9996)
             self.assertEqual(rows[0]["mutations"], "synonymous")
             self.assertEqual(rows[0]["protein_equality"], "different")
             self.assertEqual(rows[0]["review_reasons"], "sequence_disagreement")

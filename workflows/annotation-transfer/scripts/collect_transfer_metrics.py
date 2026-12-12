@@ -4,7 +4,9 @@
 LiftOn's structured reports are authoritative for transfer counts and mapping
 status. The raw LiftOn GFF3 supplies coordinates and model-level attributes
 such as identity and mutation classifications, and is cross-checked against
-those reports rather than used to replace them. Human-readable LiftOn or
+those reports rather than used to replace them. DNA and protein identity
+come unrounded from LiftOn's score.txt, cross-checked against the GFF3's
+three-decimal values. Human-readable LiftOn or
 Snakemake console output is never parsed.
 """
 
@@ -18,6 +20,7 @@ import re
 import sys
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from decimal import Decimal
 from pathlib import Path
 from statistics import fmean
 
@@ -88,8 +91,8 @@ METRIC_EXPLANATIONS = {
     "transfer_methods_by_target_copy": "Count of target copies per LiftOn transfer method.",
     "changed_primary_protein_coding_features": "Count of mapped protein-coding reference features whose primary target copy carries a mutation class other than identical or synonymous.",
     "mutation_classifications_by_target_copy": "Count of target copies carrying each LiftOn mutation class; one copy can carry several classes.",
-    "dna_identity_by_transcript_model": "Minimum, mean, and maximum LiftOn dna_identity over transcript models: aligned transcript sequence identity between reference and target.",
-    "protein_identity_by_transcript_model": "Minimum, mean, and maximum LiftOn protein_identity over transcript models: aligned protein sequence identity between reference and target.",
+    "dna_identity_by_transcript_model": "Minimum, mean, and maximum LiftOn DNA identity over transcript models: aligned transcript sequence identity between reference and target, unrounded from LiftOn's score.txt. rounded_count counts transcript models without a score.txt row, which keep the GFF3 value rounded to three decimals.",
+    "protein_identity_by_transcript_model": "Minimum, mean, and maximum LiftOn protein identity over transcript models: aligned protein sequence identity between reference and target, unrounded from LiftOn's score.txt. rounded_count counts transcript models without a score.txt row, which keep the GFF3 value rounded to three decimals.",
     "minimum_protein_identity_percent": "Run parameter: a rated gene whose lowest protein identity lies below this percentage is listed for review.",
     "rated_genes": "Count of coding reference features rated: each primary target copy and each unmapped feature.",
     "genes_by_category": "Count of rated genes per protein category; see the protein_category column.",
@@ -306,6 +309,51 @@ def read_selected_feature_types(path: Path) -> set[str]:
     if not selected:
         raise SummaryError(f"{path} contains no selected feature types")
     return selected
+
+
+# GFF3 identity attributes and their unrounded score.txt column (`lifton_dna`, `lifton_aa`).
+SCORE_COLUMNS = {"dna_identity": 3, "protein_identity": 4}
+
+
+def read_scores(path: Path) -> dict[str, list[str]]:
+    """LiftOn's score.txt rows by transcript ID: unrounded identities of every transcript it scored."""
+    scores: dict[str, list[str]] = {}
+    for line_number, line in enumerate(read_required_lines(path), start=1):
+        columns = line.split("\t")
+        if len(columns) != 8:
+            raise SummaryError(f"{path}: line {line_number} has {len(columns)} columns; expected 8")
+        if columns[0] in scores:
+            raise SummaryError(f"{path}: duplicate transcript ID '{columns[0]}'")
+        scores[columns[0]] = columns
+    return scores
+
+
+def apply_scores(features: list[Feature], scores: dict[str, list[str]], path: Path) -> dict[str, int]:
+    """Replace LiftOn's three-decimal identities with their unrounded scores; return the counts kept rounded.
+
+    A transcript LiftOn added after writing score.txt has no row and keeps its rounded values.
+    """
+    rounded = dict.fromkeys(SCORE_COLUMNS, 0)
+    for feature in features:
+        row = scores.get(feature.feature_id or "")
+        for attribute, column in SCORE_COLUMNS.items():
+            identity = feature.attributes.get(attribute)
+            if identity in (None, ""):
+                continue
+            if row is None:
+                rounded[attribute] += 1
+                continue
+            score = row[column]
+            value = optional_float(score, f"score.txt {attribute}", feature.feature_id or "")
+            rounded_value = optional_float(identity, attribute, feature.feature_id or "")
+            assert rounded_value is not None
+            if value is None or not 0 <= value <= 1 or f"{value:.3f}" != f"{rounded_value:.3f}":
+                raise SummaryError(
+                    f"{path}: {attribute} '{score}' of '{feature.feature_id}' does not match "
+                    f"its GFF3 value '{identity}'"
+                )
+            feature.attributes[attribute] = score
+    return rounded
 
 
 def parse_reported_features(path: Path, mapped: bool) -> dict[str, ReportedFeature]:
@@ -559,15 +607,15 @@ def protein_category(classes: list[str], protein_identity: float | None, target_
 
 
 def review_reasons(
-    category: str, protein_identity: float | None, unresolved: int, threshold_percent: int
+    category: str, protein_identity: float | None, unresolved: int, threshold_percent: Decimal
 ) -> list[str]:
     reasons = []
     if category in ("unmapped", "lost"):
         reasons.append("unmapped_or_lost")
     if category == "disrupted":
         reasons.append("disrupted")
-    # Both sides come from decimal text, so the fraction is compared rather than identity * 100.
-    if protein_identity is not None and protein_identity < threshold_percent / 100:
+    # Both sides come from decimal text: compare them as exact decimals, since 99.99 / 100 is not 0.9999 in binary floats.
+    if protein_identity is not None and Decimal(repr(protein_identity)) < threshold_percent / 100:
         reasons.append("below_threshold")
     if unresolved:
         reasons.append("unresolved_bases")
@@ -588,7 +636,7 @@ def build_detail_rows(
     mapped_report: dict[str, ReportedFeature],
     unmapped_report: dict[str, ReportedFeature],
     unresolved: Intervals,
-    threshold_percent: int,
+    threshold_percent: Decimal,
 ) -> list[dict[str, object]]:
     reference_by_id = {feature.feature_id: feature for feature in reference_features}
     assert None not in reference_by_id
@@ -828,6 +876,7 @@ def collect(args: argparse.Namespace) -> tuple[dict, dict, list[dict[str, object
     mapped_path = stats_dir / "mapped_feature.txt"
     unmapped_path = stats_dir / "unmapped_features.txt"
     extra_path = stats_dir / "extra_copy_features.txt"
+    score_path = args.diagnostics / "score.txt"
 
     selected_types = read_selected_feature_types(selected_types_path)
     run_manifest, manifest_counts = parse_run_manifest(run_manifest_path)
@@ -842,6 +891,7 @@ def collect(args: argparse.Namespace) -> tuple[dict, dict, list[dict[str, object
 
     reference_all = read_gff3_features(args.reference_gff3)
     target_all = read_gff3_features(args.raw_gff3)
+    rounded_identities = apply_scores(target_all, read_scores(score_path), score_path)
     reference = top_level_features(reference_all, args.reference_gff3, selected_types)
     # LiftOn may emit selected coding feature types as `gene`; reference IDs and
     # copy reports below still establish membership and the original feature type.
@@ -967,10 +1017,14 @@ def collect(args: argparse.Namespace) -> tuple[dict, dict, list[dict[str, object
             "transfer_methods_by_target_copy": dict(sorted(method_counts.items())),
             "changed_primary_protein_coding_features": len(changed_primary_coding_ids),
             "mutation_classifications_by_target_copy": dict(sorted(mutation_counts.items())),
-            "dna_identity_by_transcript_model": identity_summary(target_all, "dna_identity"),
-            "protein_identity_by_transcript_model": identity_summary(
-                target_all, "protein_identity"
-            ),
+            "dna_identity_by_transcript_model": {
+                **identity_summary(target_all, "dna_identity"),
+                "rounded_count": rounded_identities["dna_identity"],
+            },
+            "protein_identity_by_transcript_model": {
+                **identity_summary(target_all, "protein_identity"),
+                "rounded_count": rounded_identities["protein_identity"],
+            },
             "authoritative_sources": [
                 str(run_manifest_path),
                 str(completeness_path),
@@ -978,11 +1032,12 @@ def collect(args: argparse.Namespace) -> tuple[dict, dict, list[dict[str, object
                 str(unmapped_path),
                 str(extra_path),
                 str(selected_types_path),
+                str(score_path),
             ],
             "detail_enrichment_source": str(args.raw_gff3),
         },
         "proteins": {
-            "minimum_protein_identity_percent": args.minimum_protein_identity,
+            "minimum_protein_identity_percent": float(args.minimum_protein_identity),
             "rated_genes": len(rated),
             "genes_by_category": {category: category_counts[category] for category in PROTEIN_CATEGORIES},
             "genes_by_review_reason": {reason: reason_counts[reason] for reason in REVIEW_REASONS},
@@ -1077,7 +1132,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--raw-gff3", type=Path, required=True)
     parser.add_argument("--validation", type=Path, required=True)
     parser.add_argument("--target-fasta", type=Path, required=True)
-    parser.add_argument("--minimum-protein-identity", type=int, required=True)
+    parser.add_argument("--minimum-protein-identity", type=Decimal, required=True)
     parser.add_argument("--unresolved-bed", type=Path, required=True)
     parser.add_argument("--diagnostics", type=Path, required=True)
     parser.add_argument("--sequences", type=Path, default=Path("results/sequences"))
