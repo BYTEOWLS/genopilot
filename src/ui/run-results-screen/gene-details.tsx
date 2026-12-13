@@ -33,6 +33,7 @@ import {WorkflowExecutionScreen} from '../new-run-screen/workflow-execution.js';
 import {sanitizeTerminalText} from '../sanitize.js';
 import {useHomeSuspension} from '../home-navigation.js';
 import {useExitCleanup} from '../exit-cleanup.js';
+import {formatPercent} from '../../percent.js';
 
 const tabs = [
   {
@@ -181,8 +182,8 @@ export function SequenceAlignmentWindow({comparison, mode, offset, width, refere
       <Table header={['Sequence', 'Reference', 'Target']} rows={sequenceDetailRows(comparison, mode, referenceDiagnostic, targetDiagnostic)} />
       <Table header={['Comparison', 'Value']} rows={[
         ['Length change', ready ? `${String((comparison.targetLength ?? 0) - (comparison.referenceLength ?? 0))} ${protein ? 'aa' : 'nt'}` : '—'],
-        ['Exact identity', ready ? `${((comparison.identity ?? 0) * 100).toFixed(1)}%` : '—'],
-        ['Paired columns', ready ? `${((comparison.pairedFraction ?? 0) * 100).toFixed(1)}%` : '—'],
+        ['Exact identity', ready ? formatPercent(comparison.identity ?? 0) : '—'],
+        ['Paired columns', ready ? formatPercent(comparison.pairedFraction ?? 0) : '—'],
         ['Window columns', ready ? columns : '—'],
       ]} />
       <Text dimColor>? — Symbols and interpretation</Text>

@@ -16,6 +16,7 @@ import {
   type AnnotationTransferResult,
   type ResultPath,
 } from './annotation-transfer/results.js';
+import {supportsAssessmentRefresh, transferRunTiming} from './annotation-transfer/assessment-refresh.js';
 import {
   ISOLATE_SNAPSHOT_FILENAME,
   parseReferenceConsensusConfiguration,
@@ -200,7 +201,7 @@ async function withRunTiming(
     const result = withConsensusTiming(loaded.result, executions);
     return {...loaded, result, shell: {...loaded.shell, ...(result.timing ? {timing: result.timing} : {})}};
   }
-  const timing = runTiming(executions);
+  const timing = supportsAssessmentRefresh(manifest) ? transferRunTiming(executions) : runTiming(executions);
   return timing ? {...loaded, shell: {...loaded.shell, timing}} : loaded;
 }
 

@@ -95,6 +95,7 @@ function renderScreen(context: TestContext, options: {
     <HomeSuspensionContext.Provider value={(_id, suspension) => options.onHomeSuspension?.(suspension)}>
     <OpenRunScreen
       currentDirectory="/research/project"
+      genopilot={{version: '1.2.3', igv: '3.8.9'}}
       onBack={options.onBack ?? (() => undefined)}
       discoverWorkflows={async () => [workflow]}
       discoverRuns={async collectionRoot => {

@@ -1,5 +1,6 @@
 import {createReadStream} from 'node:fs';
 import {createInterface} from 'node:readline';
+import {formatPercent} from '../../percent.js';
 
 /**
  * Reader of the genes listed for review for the Proteins tab of an annotation-transfer result.
@@ -184,7 +185,7 @@ export function geneLocus(gene: ReviewGene): string {
 }
 
 export function identityText(gene: ReviewGene): string {
-  return gene.proteinIdentity === undefined ? 'no protein' : `${(gene.proteinIdentity * 100).toFixed(1)}%`;
+  return gene.proteinIdentity === undefined ? 'no protein' : formatPercent(gene.proteinIdentity);
 }
 
 /** The facts of one listed gene, shown alike by the CLI's gene detail and the genome view's item card. */

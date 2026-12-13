@@ -1,4 +1,5 @@
 import type {GenomeMetadata} from '../../accessions/api.js';
+import {PERCENT_DECIMALS} from '../../percent.js';
 import type {ParameterRow} from '../components/parameter-list.js';
 import {formatLocalDate, formatLocalDateTime} from '../utils.js';
 
@@ -29,7 +30,7 @@ export function metadataSections(metadata: GenomeMetadata): {id: string; title: 
     ]},
     {id: 'statistics', title: 'Genome statistics', rows: [
       reportedRow('genome.total_sequence_length', 'Genome size', count(statistics.total_sequence_length, ' bp')),
-      reportedRow('genome.gc_percent', 'GC', statistics.gc_percent === undefined ? undefined : `${statistics.gc_percent}%`),
+      reportedRow('genome.gc_percent', 'GC', statistics.gc_percent === undefined ? undefined : `${statistics.gc_percent.toFixed(PERCENT_DECIMALS)}%`),
       reportedRow('genome.number_of_contigs', 'Contigs', count(statistics.number_of_contigs)),
       reportedRow('genome.number_of_scaffolds', 'Scaffolds', count(statistics.number_of_scaffolds)),
       reportedRow('genome.contig_n50', 'Contig N50', count(statistics.contig_n50, ' bp')),

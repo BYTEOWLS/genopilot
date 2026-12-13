@@ -6,6 +6,7 @@ import type {AnnotationTransferResult} from '../../workflows/annotation-transfer
 import {Section} from '../components/section.js';
 import {Table} from '../components/table.js';
 import {ProteinSummary} from './protein-review.js';
+import {formatPercent} from '../../percent.js';
 
 function inputRow(label: string, input: TargetInput, localPath?: string): string[] {
   return input.source === 'local'
@@ -43,7 +44,7 @@ export function AnnotationTransferOverview({result, configuration, outcome}: {
         {validation.status === 'failed' ? <Text color="red">Do not use the annotation downstream until structural errors are resolved.</Text> : null}
       </Section>
       <Section title="Transfer outcome">
-        <Text>Mapped: {String(transfer.mappedFeatures)} / {String(transfer.referenceFeatures)} selected reference features ({(transfer.mappingFraction * 100).toFixed(1)}%)</Text>
+        <Text>Mapped: {String(transfer.mappedFeatures)} / {String(transfer.referenceFeatures)} selected reference features ({formatPercent(transfer.mappingFraction)})</Text>
         <Text>Unmapped: {String(transfer.unmappedFeatures)} reference features</Text>
         <Text>Additional target copies: {String(transfer.extraCopies)} across {String(transfer.featuresWithExtraCopies)} reference features</Text>
       </Section>

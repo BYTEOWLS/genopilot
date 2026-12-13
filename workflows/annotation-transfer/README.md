@@ -22,7 +22,7 @@ When reference and target name the same remote genome, Snakemake resolves them o
 | Parameter | Default | Meaning |
 |---|---|---|
 | LiftOn profile | same-species | Fixed: LiftOn's defaults for genomes of the same species. No tuning options are exposed. |
-| Minimum protein identity | 99% | A coding gene whose transferred protein matches the reference protein less closely, in its least similar transcript, is listed for review. Only the summary step uses it. |
+| Minimum protein identity | 99% | A coding gene whose transferred protein matches the reference protein less closely, in its least similar transcript, is listed for review. Up to two decimal places, such as 99.99. Only the summary step uses it. |
 
 The output directory, run name and description, and CPU allocation are recorded with the run but do not change its results.
 
@@ -117,7 +117,7 @@ Paths are inside the run directory.
 | `results/metrics.json` | the transfer metrics and the counts of the protein rating, with their one-line definitions |
 | `results/summary.json` | the run status, the metrics, and links to every report |
 | `artifacts.yaml` | every file's checksum and whether it was generated or imported |
-| `provenance/run.json` | the GenoPilot version and build that saved the configuration, the effective configuration, commands, tool versions, resources, and input checksums |
+| `provenance/run.json` | the GenoPilot version and build that saved the configuration, the effective configuration, commands, tool versions, resources, input checksums, and the checksums of the assessment scripts |
 | `citation/` | how to cite the run: `CITATION.md` with the GenoPilot version, the tools that ran with their versions and references, a draft methods paragraph built from the configuration, and the references as BibTeX and RIS, also as `references.bib` and `references.ris` |
 | `logs/` | the log and benchmark of every step |
 

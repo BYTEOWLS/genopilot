@@ -26,6 +26,9 @@ import {
 import {mutedColor} from '../theme.js';
 import {useTerminalTitle} from '../terminal-title.js';
 import {useHomeSuspension} from '../home-navigation.js';
+import type {GenoPilotDetails} from '../../workflows/configuration-validation.js';
+import {supportsRunComparison} from '../../workflows/annotation-transfer/run-comparison.js';
+import {RunComparisonScreen} from '../run-comparison-screen/screen.js';
 
 export type RunDiscovery = (
   collectionRoot: string,
@@ -151,6 +154,7 @@ function RunCard({run, selected, deletion, inputActive, formatDateTime, onConfir
 /** Selects and opens a persisted run without invoking Snakemake. */
 export function OpenRunScreen({
   currentDirectory,
+  genopilot,
   onBack,
   inputActive = true,
   discoverWorkflows = discoverPackagedWorkflows,
@@ -161,6 +165,8 @@ export function OpenRunScreen({
   formatDateTime = formatLocalDateTime,
 }: {
   currentDirectory: string;
+  /** The running GenoPilot, recorded in what it exports. */
+  genopilot: GenoPilotDetails;
   onBack: () => void;
   inputActive?: boolean;
   discoverWorkflows?: WorkflowDiscovery;
@@ -203,6 +209,7 @@ export function OpenRunScreen({
   const [runState, setRunState] = useState<RunState>();
   const [runIndex, setRunIndex] = useState(0);
   const [openedRun, setOpenedRun] = useState<DiscoveredRun>();
+  const [comparing, setComparing] = useState(false);
   const [deletionState, setDeletionState] = useState<DeletionState>();
   useHomeSuspension(deletionState?.state === 'deleting' ? 'busy' : undefined);
 
@@ -242,8 +249,11 @@ export function OpenRunScreen({
     }
   };
 
+  const comparable = selectedWorkflow !== undefined && supportsRunComparison(selectedWorkflow.manifest) &&
+    runState?.state === 'ready' && runState.runs.length >= 2;
+
   useInput((input, key) => {
-    if (!inputActive || openedRun || !selectedWorkflow) {
+    if (!inputActive || openedRun || comparing || !selectedWorkflow) {
       return;
     }
     if (deletionState) {
@@ -269,6 +279,8 @@ export function OpenRunScreen({
       if (run) {
         setOpenedRun(run);
       }
+    } else if (input === 'c' && comparable) {
+      setComparing(true);
     } else if (input.toLowerCase() === 'd') {
       const run = runState.runs[runIndex];
       if (run) {
@@ -306,6 +318,23 @@ export function OpenRunScreen({
     );
   }
 
+  if (comparing && selectedWorkflow && runState?.state === 'ready') {
+    return (
+      <RunComparisonScreen
+        runs={runState.runs}
+        manifest={selectedWorkflow.manifest}
+        outputRoot={collectionRoot}
+        genopilot={genopilot}
+        inputActive={inputActive}
+        onBack={() => {
+          setComparing(false);
+          // A refresh from the comparison may have changed a run's status.
+          void openWorkflow(selectedWorkflow);
+        }}
+      />
+    );
+  }
+
   if (!selectedWorkflow) {
     return (
       <WorkflowSelector
@@ -327,7 +356,7 @@ export function OpenRunScreen({
       title="Open existing run"
       detail={selectedWorkflow.manifest.label}
       description={`Run directory: ${sanitizeTerminalText(collectionRoot)}`}
-      shortcuts={['↑/↓ — Select', 'Enter — Open results', 'd — Delete']}
+      shortcuts={['↑/↓ — Select', 'Enter — Open results', comparable && 'c — Compare runs', 'd — Delete']}
       back="Back to workflows"
     >
       {runState?.state === 'loading' ? <Text>Discovering runs…</Text> : null}

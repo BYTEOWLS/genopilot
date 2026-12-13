@@ -81,6 +81,11 @@ export function formatMemory(bytes: number): string {
   return `${gigabytes < 10 ? gigabytes.toFixed(1) : String(Math.round(gigabytes))} GB`;
 }
 
+/** A machine's CPUs, memory, CPU model, platform, and architecture on one line. */
+export function machineSummary(machine: MachineDetails): string {
+  return `${String(machine.cpus)} CPUs, ${formatMemory(machine.memory_bytes)} · ${machine.cpu_model} · ${machine.platform} ${machine.architecture}`;
+}
+
 /** Formats disk sizes in decimal units, as file browsers and `df -H` show them. */
 export function formatBytes(bytes: number): string {
   const units = ['B', 'kB', 'MB', 'GB', 'TB'];
@@ -97,6 +102,13 @@ export function formatBytes(bytes: number): string {
 export function formatRoughDuration(seconds: number): string {
   const minutes = Math.max(1, Math.round(seconds / 60));
   return minutes < 60 ? `${String(minutes)} min` : `${String(Math.floor(minutes / 60))} h ${String(minutes % 60)} min`;
+}
+
+/** A rough duration range, or one approximate value when both ends round alike, e.g. `~1 min`. */
+export function formatRoughDurationRange(low: number, high: number): string {
+  const from = formatRoughDuration(low);
+  const to = formatRoughDuration(high);
+  return from === to ? `~${from}` : `${from} to ${to}`;
 }
 
 /**
@@ -144,7 +156,7 @@ export function systemsCheckReview(
       : `, with ${String(measured.effectiveCpus)} CPUs`;
     rows.push({
       label: 'Estimated duration',
-      value: `${formatRoughDuration(measured.durationSeconds.low)} to ${formatRoughDuration(measured.durationSeconds.high)}` +
+      value: formatRoughDurationRange(measured.durationSeconds.low, measured.durationSeconds.high) +
         ` (from run ${measured.runId}${cpus})`,
     });
     if (measured.peakMemoryBytes !== undefined) {

@@ -32,7 +32,7 @@ Run Details and Overview show structured LiftOn execution health separately from
 
 ## Refresh an existing assessment
 
-On Run Details, press `r`, inspect the exact command, and explicitly start the refresh. Opening a run never starts it. A dry-run gate permits only assessment, provenance, and citation jobs. Configuration is checked by the application; retained upstream artifacts must match their recorded checksums and configuration. Missing or incompatible evidence is refused rather than triggering resolution, transfer, validation, or extraction.
+On Run Details, press `r`, inspect the exact command, and explicitly start the refresh. Opening a run never starts it. A dry-run gate permits only assessment, provenance, and citation jobs. Configuration is checked by the application; retained upstream artifacts must match their recorded checksums and configuration. Missing or incompatible evidence is refused rather than triggering resolution, transfer, validation, or extraction. A refresh's own time is not counted in the run's duration, finish time, or peak memory, so refreshed and fresh runs compare alike.
 
 Direct execution uses the same restricted workflow and unmodified application-saved configuration:
 
@@ -44,7 +44,24 @@ snakemake provenance/assessment-refresh.json \
   --forcerun begin_assessment_refresh summarize_annotation_transfer
 ```
 
-Refresh writes sequence-backed assessment, provenance, and citation records while preserving upstream bytes and timestamps. Previous derived reports and logs are retained under `logs/assessment-refresh/`. Completion records source/output checksums and assessment implementation checksums in `provenance/assessment-refresh.json`. The pending guard remains after failure or cancellation, and protein groups stay unavailable until an explicit retry completes. Retry verifies retained evidence again; it does not repair or rerun LiftOn. This may improve the assessment of an NCBI-derived annotation too, without improving the annotation itself.
+Refresh writes sequence-backed assessment, provenance, and citation records while preserving upstream bytes and timestamps. Previous derived reports and logs are retained under `logs/assessment-refresh/`. Completion records source/output checksums and assessment implementation checksums in `provenance/assessment-refresh.json`; like every assessment, it also records the implementation checksums in `provenance/run.json`. The pending guard remains after failure or cancellation, and protein groups stay unavailable until an explicit retry completes. Retry verifies retained evidence again; it does not repair or rerun LiftOn. This may improve the assessment of an NCBI-derived annotation too, without improving the annotation itself.
+
+## Comparing runs
+
+On the run list, press `c`, check two or more runs, mark the baseline with `b`, and choose **Compare runs**. The other runs follow in list order. Comparing only reads saved files.
+
+| Item | Meaning |
+|---|---|
+| Required | The runs share the saved configuration apart from inputs, run details, resources, and the GenoPilot that saved it; the workflow version; the observed tool versions; and the assessment implementation checksums. Otherwise the comparison is refused, naming the differing field. |
+| Not comparable | Runs with a degraded transfer, failed validation, or an incomplete or older assessment, and runs whose summary or provenance is missing or malformed. `r` refreshes the assessment of a run without implementation checksums. |
+| Species | Compare runs of one species only; GenoPilot does not check this. Each run shows the organism and NCBI taxonomy ID its reference provider reported; local files have none. |
+| Inputs | Per run: the reference and target sources, and the checksums of the resolved FASTA files and of the GFF3 LiftOn used. Yellow notes mark a reference or target that differs from the baseline, and runs with identical inputs. |
+| Metrics | One table per result tab (Transfer, Model Evidence, Proteins, Validation, Run Details), with each run's difference from the baseline. `(=)` marks a difference below the shown precision. A value the run did not record shows as not recorded, never as zero. |
+| Highlighting | ↑/↓ select a row, Enter or Space highlights it, and `s` shows the highlighted rows in one table. |
+| Export | `e` writes `comparison.json`, with every row as `comparison.tsv` and `comparison.csv`, to a new `annotation-transfer-comparisons/<id>/` in the output root. On the highlighted rows, `t`, `c`, or `x` writes `selected-rows.tsv`, `.csv`, or `.xlsx` with its own `comparison.json`. |
+| Exported files | `comparison.json` records the GenoPilot and comparison versions, the runs with their inputs and organism, the checksum of every file read, the checked values, and the metrics. A table lists each row's group, metric, and unit, each run's value in percent, seconds, bytes, or counts, and each run's difference from the baseline; an unrecorded value is empty. Exports are derived files, not workflow results: they never overwrite and never write into a run. |
+
+With different references, differences can also come from the reference assembly, its annotation version, or the provider's gene models.
 
 ## Transfer
 
@@ -77,8 +94,8 @@ Refresh writes sequence-backed assessment, provenance, and citation records whil
 |---|---|
 | Coding reference features with a protein change or loss in the primary copy | Mapped protein-coding reference features whose primary target copy carries at least one mutation class other than `identical` or `synonymous`: its predicted protein differs from the reference, or the transcript or protein could not be aligned at all (`full_transcript_loss`, `no_protein`). Classes found only on additional copies do not count. |
 | Target copies by mutation class | For each LiftOn mutation class (see *Mutation classes* below), the number of target copies with at least one transcript carrying it. These are not counts of individual mutation events, and one copy can carry several classes, so the counts can add up to more than the number of target copies. |
-| DNA identity per transcript model | LiftOn aligns each transferred transcript sequence to its reference transcript and records the share of identical aligned positions as `dna_identity`. The summary gives the minimum, mean, and maximum over all transcript models carrying that value; 100% means the transcript sequence is unchanged. |
-| Protein identity per transcript model | LiftOn translates each transferred coding transcript and records the share of identical aligned amino acids against the reference protein as `protein_identity`. Non-coding transcripts carry no value. The summary gives the minimum, mean, and maximum over all transcript models carrying it. Protein identity can stay at 100% while DNA identity is lower, because synonymous changes do not alter the protein. |
+| DNA identity per transcript model | LiftOn aligns each transferred transcript sequence to its reference transcript and records the share of identical aligned positions as `dna_identity`. Like protein identity below, the summary reads it unrounded from `score.txt`. It gives the minimum, mean, and maximum over all transcript models carrying that value; 100% means the transcript sequence is unchanged. |
+| Protein identity per transcript model | LiftOn translates each transferred coding transcript and records the share of identical aligned amino acids against the reference protein as `protein_identity`. Non-coding transcripts carry no value. The GFF3 attribute is rounded to three decimals, so `1.000` can hide a changed amino acid; the summary therefore reads the unrounded value from LiftOn's `lifton_output/score.txt`. A transcript model without a row there, added by LiftOn after it wrote that file, keeps the rounded value and is counted as *rounded to 0.1%*. The summary gives the minimum, mean, and maximum over all transcript models carrying it. Protein identity can stay at 100% while DNA identity is lower, because synonymous changes do not alter the protein. |
 
 ### Target sequence
 
@@ -364,8 +381,8 @@ Click a transferred transcript to see LiftOn's attributes:
 
 | Attribute | Meaning |
 |---|---|
-| `protein_identity` | The share of identical aligned amino acids between the transferred and the reference protein; 1.000 is identical. |
-| `dna_identity` | The share of identical aligned bases between the transferred and the reference transcript. |
+| `protein_identity` | The share of identical aligned amino acids between the transferred and the reference protein, rounded to three decimals: 1.000 means at least 0.9995. |
+| `dna_identity` | The share of identical aligned bases between the transferred and the reference transcript, rounded to three decimals. |
 | `mutation` | The transcript's mutation classes, separated by commas; see *Mutation classes* above. |
 | `status` | How LiftOn obtained the transcript; see *Transfer methods* above. |
 

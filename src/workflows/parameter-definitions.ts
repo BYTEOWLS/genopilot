@@ -6,7 +6,7 @@ export const PARAMETER_DEFINITIONS_SCHEMA_VERSION = 1 as const;
  * `accession` is a downloaded genome chosen from the accession catalog;
  * `isolates` is one or more isolates chosen from the isolate catalog.
  */
-export type WorkflowParameterKind = 'file' | 'accession' | 'isolates' | 'text' | 'choice' | 'integer' | 'fixed';
+export type WorkflowParameterKind = 'file' | 'accession' | 'isolates' | 'text' | 'choice' | 'integer' | 'number' | 'fixed';
 
 export type WorkflowParameterOption = {
   value: string;
@@ -59,6 +59,7 @@ const parameterKinds: readonly WorkflowParameterKind[] = [
   'text',
   'choice',
   'integer',
+  'number',
   'fixed',
 ];
 

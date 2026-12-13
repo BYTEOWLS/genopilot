@@ -8,7 +8,7 @@ Choose a workflow and configure it. You can open its documentation from the work
 
 Start a dry run to preview Snakemake's jobs, or execute the workflow. Nothing is saved until a dry run or execution starts. Each run has its own directory with its configuration, results, and complete logs. Its provenance records commands, tool versions, checksums, and effective settings.
 
-Open existing runs to view their results or delete them. The workflow list shows run counts, and the run list shows durations. Press `?` on a result page to learn what it shows.
+Open existing runs to view their results or delete them. Where a workflow supports it, press `c` on the run list to compare runs. The workflow list shows run counts, and the run list shows durations. Press `?` on a result page to learn what it shows.
 
 Files copied into a run from outside are marked **imported**. Files the run computes are **generated**. Stages whose results are reused from elsewhere instead of computed are **cached**.
 

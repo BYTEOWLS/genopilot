@@ -388,7 +388,7 @@ test('automatically prepares only the opened comparison and refreshes its saved 
   const targetRow = busyFrame.findIndex(line => line.includes('MAA*'));
   assert.equal(feedbackRow, referenceRow + 1);
   assert.equal(targetRow, feedbackRow + 1);
-  assert.ok(!frame().includes('75.0%'), frame());
+  assert.ok(!frame().includes('75.00%'), frame());
   assert.equal(busyFrame.filter(line => /[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/u.test(line)).length, 1);
   await pressKey(input, '\t');
   await rendered(instance);
@@ -620,7 +620,7 @@ test('pending comparison uses the marker row without moving sequences or tables 
       const target = before.findIndex(line => line.includes('MAA*'));
       assert.equal(spinnerLine(frame()), reference + 1);
       assert.equal(target, reference + 2);
-      assert.ok(!frame().includes('75.0%'), frame());
+      assert.ok(!frame().includes('75.00%'), frame());
       instance.rerender(element(parseSequenceComparison(pair)));
       await rendered(instance);
       const after = frame().split('\n');
@@ -692,7 +692,7 @@ test('shared comparison tables keep reference/target boundaries and exceptional 
   assert.ok(lines.some(line => line.includes(reference.start) && line.includes(target.start)), text);
   assert.ok(lines.some(line => /180\s+183/.test(line)), text);
   assert.ok(lines.some(line => /0\s+2/.test(line)), text);
-  for (const value of ['75.0%', '100.0%', '1–4/4']) {
+  for (const value of ['75.00%', '100.00%', '1–4/4']) {
     const row = lines.find(line => line.includes(value));
     assert.ok(row, text);
     assert.ok(!row.includes('·'), row);

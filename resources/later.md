@@ -8,7 +8,7 @@ The current document and genome views are sufficient for the next release. Colle
 
 ## Reruns of existing runs
 
-A rerun action on existing runs, a link from a new run to the run it came from, reusing a source run's unchanged artifacts, forced recomputes of selected isolates, and a comparison view are designed in the [reruns concept](concepts/reruns/concept.md). Its implemented basics are recorded in consensus Tasks 5.1 and 5.3; the rest waits for a concrete use case. Comparing annotation-transfer runs is scheduled in [release 0.0.4](releases/0.0.4/05_transfer_run_comparison.md).
+A rerun action on existing runs, a link from a new run to the run it came from, reusing a source run's unchanged artifacts, forced recomputes of selected isolates, and a comparison view are designed in the [reruns concept](concepts/reruns/concept.md). Its implemented basics are recorded in consensus Tasks 5.1 and 5.3; the rest waits for a concrete use case. Comparing annotation-transfer runs is scheduled in [release 0.0.4](releases/0.0.4/done_05_transfer_run_comparison.md).
 
 ## Cohort decision preview
 
@@ -92,6 +92,10 @@ Builds on the [saved isolate sequences](concepts/saved-isolate-sequences/concept
 ## VEuPathDB record-type selection
 
 Keep `organism` with `GenomeDataTypes` for genome discovery now. Later, offer a provider-declared record-type list after site selection, using the same chooser pattern. Each supported type needs its own search, result fields, downloadable artifacts, and catalog identity; chromosome/contig or gene records must not masquerade as whole-genome inputs. Verify supported API descriptions and behavior before exposing a type.
+
+## Researcher-entered organism and taxon
+
+A run compares species from the organism and NCBI taxonomy ID its reference provider reported, recorded in `provenance/reference.fasta.json` when the run resolves its inputs. Local references and providers without these facts leave them missing, so every comparison involving them asks for a species confirmation. Let the researcher enter organism and taxon where the provider has none: on an accession in Manage accessions, and on a local reference in the run form. Record them as researcher-entered, distinct from provider facts, and apply them when a new run resolves its inputs. Existing runs need no backward compatibility. Decide whether an entered value may override a provider's.
 
 ## Sequence selection for inputs
 
@@ -539,7 +543,7 @@ Never define a reproducible merge as whichever datasets currently carry a label.
 
 ## Advanced comparative genomics
 
-A comparison workflow needs its own concept first. Its first contract should define only the compatibility fields needed to compare two runs (input checksums, workflow and tool versions, effective scientific parameters, and standardized metrics) and then add its manifest; browser visualization is deferred. Comparing annotation-transfer runs needs no concept; it is scheduled in [release 0.0.4](releases/0.0.4/05_transfer_run_comparison.md).
+A comparison workflow needs its own concept first. Its first contract should define only the compatibility fields needed to compare two runs (input checksums, workflow and tool versions, effective scientific parameters, and standardized metrics) and then add its manifest; browser visualization is deferred. Comparing annotation-transfer runs needs no concept; it is scheduled in [release 0.0.4](releases/0.0.4/done_05_transfer_run_comparison.md).
 
 The first comparison remains intentionally small. Possible later analyses include:
 

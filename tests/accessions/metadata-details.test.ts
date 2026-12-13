@@ -35,7 +35,7 @@ test('REST and cached reports map assembly dates, statistics and linked records 
     assert.equal(values.get('metadata.retrieved_at')?.value, formatLocalDateTime(retrievedAt));
     assert.ok(values.get('metadata.source')?.value);
     assert.equal(values.get('genome.total_sequence_length')?.value, '1,234,567 bp');
-    assert.equal(values.get('genome.gc_percent')?.value, '42.5%');
+    assert.equal(values.get('genome.gc_percent')?.value, '42.50%');
     assert.equal(values.get('genome.contig_n50')?.value, '400,000 bp');
     assert.equal(values.get('genome.scaffold_n50')?.value, '800,000 bp');
     assert.equal(values.get('genome.number_of_contigs')?.value, '5');
@@ -61,7 +61,7 @@ test('providers share field IDs and unavailable values without inventing equival
   assert.equal(rows(veu).get('provider.megabps')?.value, '3.14');
   assert.equal(rows(veu).get('provider.assembly')?.value, '2020-01-01');
   assert.ok(metadataSections(ncbi).find(section => section.id === 'statistics')?.rows.every(row => row.muted));
-  assert.equal(rows(ncbiProvider.mapMetadata({...parseAssemblyReport({accession, organism}, accession, 'cached-download-report', retrievedAt)!, gc_percent: 0})).get('genome.gc_percent')?.value, '0%');
+  assert.equal(rows(ncbiProvider.mapMetadata({...parseAssemblyReport({accession, organism}, accession, 'cached-download-report', retrievedAt)!, gc_percent: 0})).get('genome.gc_percent')?.value, '0.00%');
 });
 
 test('null and historical provider facts leave all shared fields unavailable', () => {

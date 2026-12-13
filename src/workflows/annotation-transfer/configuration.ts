@@ -152,11 +152,12 @@ function validateReview(
   }
   rejectUnknownFields(review, ['minimum_protein_identity'], '$.review', issues);
   const threshold = review.minimum_protein_identity;
-  if (!Number.isSafeInteger(threshold) || (threshold as number) < 0 || (threshold as number) > 100) {
-    issues.push({path: '$.review.minimum_protein_identity', message: 'must be an integer from 0 to 100'});
+  // At most two decimal places, judged on the number's shortest text form, e.g. 99.99.
+  if (typeof threshold !== 'number' || !/^\d+(\.\d{1,2})?$/.test(String(threshold)) || threshold > 100) {
+    issues.push({path: '$.review.minimum_protein_identity', message: 'must be a number from 0 to 100 with at most two decimal places'});
     return undefined;
   }
-  return {minimum_protein_identity: threshold as number};
+  return {minimum_protein_identity: threshold};
 }
 
 export function validateAnnotationTransferConfiguration(

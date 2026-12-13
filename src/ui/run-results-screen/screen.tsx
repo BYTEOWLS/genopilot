@@ -54,9 +54,8 @@ import {
 } from '../new-run-screen/workflow-execution.js';
 import type {ExistingRunMetadata} from '../../workflows/run-discovery.js';
 import {formatLocalDateTime} from "../utils.js";
+import {machineSummary} from '../../workflows/systems-check.js';
 import {stageDurationRows, timingRows} from '../run-timing-rows.js';
-import type {MachineDetails} from '../../workflows/configuration-validation.js';
-import {formatMemory} from '../../workflows/systems-check.js';
 import {SectionList, type SectionListItem} from "./section-list.js";
 import {useGenomeSession} from '../../browser/use-genome-session.js';
 import {browserUnavailableShortcut, browserViewShortcut, genoPilotSummary, runViewTitle} from '../../browser/contract.js';
@@ -72,11 +71,6 @@ import {readReviewGenes as defaultReadReviewGenes} from '../../workflows/annotat
 import {cohortConsensusView, consensusIsolateView, consensusSitesView, siteItemId} from '../../workflows/reference-consensus/views.js';
 
 type ListKey = {upArrow: boolean; downArrow: boolean; pageUp: boolean; pageDown: boolean; return: boolean; escape: boolean};
-
-/** Builds a spec summary of machine containing CPUs, memory, platform and architecture */
-function machineSummary(machine: MachineDetails): string {
-  return `${String(machine.cpus)} CPUs, ${formatMemory(machine.memory_bytes)} · ${machine.cpu_model} · ${machine.platform} ${machine.architecture}`;
-}
 
 export type SupportPath = ResultPath & {id: string; label: string};
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import {Box, Text} from 'ink';
+import {Box, Text, type DOMElement} from 'ink';
 import {inlineText, type Inline} from '../../docs/markdown.js';
 import {sanitizeTerminalText} from '../sanitize.js';
 import {InlineSpans} from './inline.js';
@@ -36,6 +36,10 @@ const minimumLastColumnWidth = 30;
  *
  * `align` sets a column's alignment, such as `right` for numbers; columns are left-aligned by default.
  * `widthRows` sizes the columns from other rows than those shown, such as all rows of a paged list.
+ *
+ * With `fillColumn`, that column takes the free width and wraps; the columns before it keep their
+ * width, and the columns after it keep theirs together at the end, such as labels with one value
+ * column per item compared.
  */
 export function Table({
   header,
@@ -44,6 +48,8 @@ export function Table({
   align = [],
   widthRows = rows,
   maximumLeadingColumnWidth = defaultMaximumLeadingColumnWidth,
+  fillColumn,
+  currentRow,
 }: {
   header: readonly TableCell[];
   rows: readonly (readonly TableCell[])[];
@@ -52,8 +58,17 @@ export function Table({
   widthRows?: readonly (readonly TableCell[])[];
   /** Increase the leading-column cap when a selectable table's labels need more room. */
   maximumLeadingColumnWidth?: number;
+  fillColumn?: number;
+  /**
+   * With `fillColumn`, the row a cursor is on, shown in the selection colour; its `ref` lets the
+   * page measure it, such as to keep it in view.
+   */
+  currentRow?: CurrentRow | undefined;
 }): React.JSX.Element {
   const selectable = selectedRow !== undefined;
+  if (fillColumn !== undefined) {
+    return <FilledTable header={header} rows={rows} fillColumn={fillColumn} align={align} widthRows={widthRows} currentRow={currentRow} />;
+  }
   const widths = header.slice(0, -1).map((title, column) =>
     Math.min(
       maximumLeadingColumnWidth,
@@ -90,6 +105,62 @@ export function Table({
       </Box>
       {rows.map((row, index) => (
         <Box key={index}>{renderRow(row, index === selectedRow, index === selectedRow ? '› ' : '  ')}</Box>
+      ))}
+    </Box>
+  );
+}
+
+/** The `fillColumn` layout: fixed columns, a wrapping column that fills, then columns at the end. */
+type CurrentRow = {
+  index: number;
+  ref?: React.RefObject<DOMElement | null>;
+};
+
+/** Colour of the row a cursor is on, as other lists show their selection. */
+const currentRowColor = 'cyan';
+
+function FilledTable({header, rows, fillColumn, align, widthRows, currentRow}: {
+  header: readonly TableCell[];
+  rows: readonly (readonly TableCell[])[];
+  fillColumn: number;
+  align: readonly ('left' | 'right')[];
+  widthRows: readonly (readonly TableCell[])[];
+  currentRow?: CurrentRow | undefined;
+}): React.JSX.Element {
+  const widths = header.map((title, column) => columnWidth(title, widthRows, column));
+  const renderRow = (cells: readonly TableCell[], bold: boolean, current = false): React.JSX.Element[] => header.map((_title, column) => {
+    const cell = cells[column] ?? '';
+    const text = (
+      <Text bold={bold} color={current ? currentRowColor : undefined} wrap="wrap">
+        {typeof cell === 'string' ? sanitizeTerminalText(cell) : <InlineSpans spans={cell} />}
+      </Text>
+    );
+    const justifyContent = align[column] === 'right' ? 'flex-end' : undefined;
+    if (column < fillColumn) {
+      return <Box key={column} flexShrink={0} flexBasis={widths[column]! + 1} paddingRight={1} justifyContent={justifyContent}>{text}</Box>;
+    }
+    // In a narrow terminal the fill column and those after it shrink and wrap, in proportion to their width.
+    const after = column > fillColumn;
+    return (
+      <Box
+        key={column}
+        flexGrow={after ? 0 : 1}
+        flexShrink={1}
+        flexBasis={widths[column]! + (after ? 2 : 0)}
+        paddingLeft={after ? 2 : 0}
+        justifyContent={justifyContent}
+      >
+        {text}
+      </Box>
+    );
+  });
+  return (
+    <Box flexDirection="column">
+      <Box borderStyle="single" borderTop={false} borderLeft={false} borderRight={false}>
+        {renderRow(header, true)}
+      </Box>
+      {rows.map((row, index) => (
+        <Box key={index} ref={index === currentRow?.index ? currentRow.ref : undefined}>{renderRow(row, false, index === currentRow?.index)}</Box>
       ))}
     </Box>
   );
