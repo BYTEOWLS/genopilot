@@ -11,12 +11,16 @@ import React from 'react';
 import {Box, render, Text} from 'ink';
 import {ThemeProvider} from '@inkjs/ui';
 import {inkTheme} from '../../src/ui/ink-theme.js';
-import {SequenceAlignmentWindow, GeneDetailsScreen} from '../../src/ui/run-results-screen/gene-details.js';
+import {comparisonWarnings, SequenceAlignmentWindow, GeneDetailsScreen, type GeneChrome} from '../../src/ui/run-results-screen/gene-details.js';
 import type {ReviewGene} from '../../src/workflows/annotation-transfer/proteins.js';
 import {ExitCleanupContext, useExitCleanups} from '../../src/ui/exit-cleanup.js';
 import {readModelComparison} from '../../src/workflows/annotation-transfer/model-comparisons.js';
+import {readDocument} from '../../src/docs/documents.js';
+import {assessmentFacts, assessmentLabel, functionalOptions, molecularOptions, optionExplanation, variationOptions} from '../../src/workflows/annotation-transfer/review-assessments.js';
+import {emptyAssessments} from '../../src/workflows/annotation-transfer/review-assessments.js';
+import type {saveGeneVerdict} from '../../src/workflows/annotation-transfer/review-decisions.js';
 import {readExecutionRecords} from '../../src/workflows/run-timing.js';
-import {parseSequenceComparison, type SequenceComparison} from '../../src/workflows/annotation-transfer/sequences.js';
+import {geneEvidenceReader, parseSequenceComparison, type SequenceComparison} from '../../src/workflows/annotation-transfer/sequences.js';
 import {parseMarkdown} from '../../src/docs/markdown.js';
 import {comparisonFixture, inspectionFixture, sequenceFixture} from '../workflows/annotation-transfer/sequence-fixture.js';
 import {pressKey, rendered, waitFor, waitForOutput} from '../wait.js';
@@ -120,7 +124,7 @@ const help = async () => [
     blocks: parseMarkdown('# Help marker\n\nHELP_PAYLOAD_MARKER\n'),
   },
 ];
-function screen(directory: string, onBack: () => void, wrap: (element: React.ReactNode) => React.ReactNode = element => element, support: Pick<React.ComponentProps<typeof GeneDetailsScreen>, 'readComparison' | 'executeSupportRun'> = {}) {
+function screen(directory: string, onBack: () => void, wrap: (element: React.ReactNode) => React.ReactNode = element => element, support: Partial<React.ComponentProps<typeof GeneDetailsScreen>> = {}) {
   const input = new Input();
   const output = new Output();
   const instance = render(<ThemeProvider theme={inkTheme}>{wrap(<GeneDetailsScreen runDirectory={directory} gene={reviewGene} inputActive onBack={onBack} loadHelp={help} {...support} />)}</ThemeProvider>, {
@@ -144,6 +148,86 @@ async function comparisonScreen(...args: Parameters<typeof screen>) {
   await pressKey(shown.input, '\x1b[D');
   return shown;
 }
+
+test('a page read before stepping opens complete in its first frame and is not read again', async context => {
+  const directory = await fixture(1);
+  context.after(() => rm(directory, {
+    recursive: true,
+    force: true,
+  }));
+  const evidence = await geneEvidenceReader(directory).read(reviewGene.referenceId);
+  const option = evidence.gene.options[0]!;
+  const aligned = option.comparisons.genomic;
+  // As saved by extraction: pending until the support workflow aligned it.
+  option.comparisons.genomic = {
+    ...aligned,
+    status: 'pending',
+    reason: 'pending-marker',
+    alignedReference: '',
+    alignedTarget: '',
+    markers: '',
+  };
+  // The previous gene measured the page's frame.
+  let chrome: GeneChrome | undefined;
+  const previous = screen(directory, () => undefined, undefined, {
+    initialTab: 'genomic',
+    onChrome: measured => {
+      chrome = measured;
+    },
+  });
+  await waitFor(() => chrome !== undefined && previous.frame().includes('||.|::'), 'the previous gene is measured');
+  previous.instance.unmount();
+  let reads = 0;
+  const {output, instance} = screen(directory, () => undefined, undefined, {
+    initialTab: 'genomic',
+    initialChrome: chrome,
+    review: {
+      ratingSha256: 'rating',
+      latest: {
+        number: 1,
+        genes: new Map([[reviewGene.referenceId, {
+          verdict: 'confirmed',
+          reviewer: 'reviewer-marker',
+          markedAt: '2026-12-15T10:00:00Z',
+          ratingSha256: 'rating',
+          note: 'note-marker',
+          assessments: {
+            genomic: ['SNV'],
+            molecular: ['missense'],
+            functional: 'uncertain',
+          },
+        }]]),
+      },
+    },
+    initial: {
+      evidence,
+      request: {
+        state: 'ready',
+        comparison: aligned,
+        cacheKey: 'cache-marker',
+        id: 'request-marker',
+        referenceId: reviewGene.referenceId,
+        optionIndex: 0,
+        mode: 'genomic',
+      },
+    },
+    readComparison: async () => {
+      reads += 1;
+      return undefined;
+    },
+  });
+  try {
+    await rendered(instance);
+    const first = stripVTControlCharacters(output.text);
+    assert.ok(first.includes('ACGTRN') && first.includes('||.|::'), first);
+    assert.ok(!first.includes('Reading'), first);
+    // The full layout from the start: the review panel's rows, not its one-line compact form.
+    assert.match(first, /reviewer-marker.*\n.*SNV.*\n.*missense.*\n.*uncertain.*\n.*note-marker/);
+    assert.equal(reads, 0);
+  } finally {
+    instance.unmount();
+  }
+});
 
 test('the Gene tab works without sequence evidence and its sequence tabs return directly to the protein list', async context => {
   const directory = await mkdtemp(join(tmpdir(), 'gene-details-missing-'));
@@ -280,24 +364,24 @@ test('selects transcript evidence, switches sequence types, pages synchronously 
   await pressKey(input, '\t');
   await pressKey(input, '\t');
   await rendered(instance);
-  assert.ok(output.text.includes('5000–4933') && output.text.includes('100–167'));
+  assert.ok(output.text.includes('5,000 → 4,929') && output.text.includes('100 → 171'));
   output.text = '';
   await pressKey(input, '\x1b[B');
   await pressKey(input, '\r');
   await rendered(instance);
-  assert.ok(output.text.includes('4932–4865') && output.text.includes('168–235'));
+  assert.ok(output.text.includes('4,928 → 4,857') && output.text.includes('172 → 243'));
   output.text = '';
   await pressKey(input, '?');
   await waitForOutput(() => output.text, text => text.includes('HELP_PAYLOAD_MARKER'));
   output.text = '';
   await pressKey(input, '\x1b');
   await rendered(instance);
-  assert.ok(output.text.includes('4932–4865'));
+  assert.ok(output.text.includes('4,928 → 4,857'));
   output.text = '';
   output.columns = 40;
   output.emit('resize');
   await rendered(instance);
-  assert.ok(output.text.includes('4944–4917'));
+  assert.ok(output.text.includes('4,936 → 4,905'));
   output.text = '';
   output.rows = 18;
   output.emit('resize');
@@ -655,7 +739,37 @@ test('unavailable comparisons keep rows adjacent and coordinates above both sequ
   assert.equal(target, reference + 1);
   assert.ok(lines.findIndex(line => line.includes('ref-marker')) < reference);
   assert.ok(lines.findIndex(line => line.includes('target-marker')) < reference);
-  assert.ok(lines.some(line => line.includes('resource-limit-marker')));
+  // The reason is shown once, above the review panel, not inside the window.
+  assert.ok(!lines.some(line => line.includes('resource-limit-marker')));
+  assert.deepEqual(comparisonWarnings(parseSequenceComparison({
+    status: 'unavailable',
+    reason: 'resource-limit-marker',
+    reference: pair.reference,
+    target: pair.target,
+  })), ['resource-limit-marker']);
+});
+
+test('comparison warnings name each missing side once and fall back to the comparison reason', () => {
+  const pair = comparisonFixture();
+  const missing = {
+    status: 'unavailable',
+    reason: 'side-missing-marker',
+  };
+  assert.deepEqual(comparisonWarnings(parseSequenceComparison({
+    status: 'unavailable',
+    reason: 'general-marker',
+    reference: pair.reference,
+    target: missing,
+  })), ['side-missing-marker']);
+  const both = comparisonWarnings(parseSequenceComparison({
+    status: 'unavailable',
+    reason: 'general-marker',
+    reference: missing,
+    target: missing,
+  }));
+  assert.equal(both.length, 2);
+  assert.ok(both.every(warning => warning.includes('side-missing-marker')));
+  assert.deepEqual(comparisonWarnings(parseSequenceComparison(pair)), []);
 });
 
 test('shared comparison tables keep reference/target boundaries and exceptional coding diagnostics in separate cells', async () => {
@@ -711,7 +825,7 @@ test('markers and residue/coordinate data remain visible without color', async (
     await rendered(instance);
     assert.ok(output.text.includes('MAV*') && output.text.includes('MAA*'), output.text);
     assert.ok(output.text.includes('||.|'));
-    assert.ok(output.text.includes('1–3'));
+    assert.ok(output.text.includes('1-3'));
     assert.ok(!/\x1b\[\d+m/.test(output.text));
   } finally {
     instance.unmount();
@@ -880,4 +994,222 @@ test('an incomplete inspection does not hide model evidence and an explicit retr
   assert.deepEqual(await Promise.all(originals.map(path => readFile(path))), before);
   assert.equal(existsSync(join(directory, 'results/sequence-inspections', retryName.slice(0, -5))), false);
   await waitForOutput(() => output.text.replace(/\s/g, ''), text => text.includes(retryName));
+});
+
+test('each assessment option has inline help that follows the cursor independently of selections', async context => {
+  const documents = [await readDocument(new URL('../../workflows/annotation-transfer/results.md', import.meta.url))];
+  const facts = assessmentFacts(emptyAssessments);
+  for (const [index, options] of [variationOptions, molecularOptions, functionalOptions].entries()) {
+    for (const option of options) {
+      assert.ok(optionExplanation(documents, facts[index]!.label, assessmentLabel(option)), option);
+    }
+  }
+  const directory = await fixture(1);
+  context.after(() => rm(directory, {
+    recursive: true,
+    force: true,
+  }));
+  const {input, output, instance, frame} = screen(directory, () => undefined, undefined, {
+    review: {
+      ratingSha256: 'rating-marker',
+    },
+    loadHelp: async () => documents,
+  });
+  context.after(() => instance.unmount());
+  await waitFor(() => frame().includes(reviewGene.transferMethod), 'gene facts');
+  for (const key of ['m', ' ', '\t']) {
+    await pressKey(input, key);
+  }
+  const hint = (option: string) => optionExplanation(documents, facts[0]!.label, option)!;
+  await waitFor(() => frame().includes(hint('SNV')), 'first hint');
+  assert.ok(!frame().includes('· —'));
+  await pressKey(input, ' ');
+  await pressKey(input, '\x1b[C');
+  await waitFor(() => frame().includes(hint('MNV')), 'next hint');
+  assert.ok(!frame().includes(hint('SNV')));
+  assert.match(frame(), /MNV.*SNV/);
+  for (const option of variationOptions.slice(1)) {
+    await pressKey(input, ' ');
+    await pressKey(input, '\x1b[C');
+  }
+  for (const columns of [55, 80]) {
+    output.columns = columns;
+    output.rows = 30;
+    output.emit('resize');
+    await rendered(instance);
+    const text = frame().replace(/\s+/g, '');
+    assert.ok(text.includes(variationOptions.join(',')), frame());
+    assert.ok(text.includes(hint('SNV').replace(/\s+/g, '')), frame());
+    assert.ok(frame().split('\n').length <= output.rows, frame());
+  }
+});
+
+test('the review panel marks the gene on every tab; Esc saves nothing and tab keys stay with the form', async context => {
+  const directory = await fixture(1);
+  context.after(() => rm(directory, {
+    recursive: true,
+    force: true,
+  }));
+  const saves: Parameters<typeof saveGeneVerdict>[0][] = [];
+  const tabs: string[] = [];
+  let saved = 0;
+  let fail = true;
+  let backs = 0;
+  const {input, instance, frame} = screen(directory, () => {
+    backs += 1;
+  }, undefined, {
+    review: {
+      ratingSha256: 'rating-marker',
+    },
+    onTabChange: tab => tabs.push(tab),
+    onReviewSaved: () => {
+      saved += 1;
+    },
+    saveVerdict: async request => {
+      saves.push(request);
+      if (fail) {
+        fail = false;
+        throw new Error('save-failed-marker');
+      }
+    },
+  });
+  context.after(() => instance.unmount());
+  await waitFor(() => frame().includes(reviewGene.transferMethod), 'the gene facts are shown');
+  // Esc while marking cancels the mark and stays on the page.
+  await pressKey(input, 'm');
+  await pressKey(input, ' ');
+  await pressKey(input, '\x1b');
+  await rendered(instance);
+  assert.equal(backs, 0);
+  assert.equal(saves.length, 0);
+  // ←/→ change the verdict while marking, never the tab.
+  await pressKey(input, 'm');
+  await pressKey(input, '\x1b[C');
+  await pressKey(input, '\x1b[C');
+  assert.deepEqual(tabs, []);
+  // Multi-select two variations and one consequence, then choose a functional assessment.
+  for (const key of ['\t', ' ', '\x1b[C', ' ', '\t', ' ', '\t', ' ']) {
+    await pressKey(input, key);
+  }
+  // Rejected needs a note: pressing save without one saves nothing.
+  await pressKey(input, '\t');
+  await pressKey(input, '\t');
+  await pressKey(input, '\r');
+  await rendered(instance);
+  assert.equal(saves.length, 0);
+  await pressKey(input, '\x1b[A');
+  await pressKey(input, 'note-marker');
+  await pressKey(input, '\t');
+  await pressKey(input, '\r');
+  await waitFor(() => frame().includes('save-failed-marker'), 'the failed save is reported');
+  assert.equal(saved, 0);
+  // The draft survives the failed save and is saved again.
+  await pressKey(input, '\r');
+  await waitFor(() => saved === 1, 'the mark is saved');
+  assert.deepEqual(saves.map(save => [save.referenceId, save.verdict, save.note, save.listed]), [
+    [reviewGene.referenceId, 'rejected', 'note-marker', true],
+    [reviewGene.referenceId, 'rejected', 'note-marker', true],
+  ]);
+  for (const request of saves) {
+    assert.deepEqual(request.assessments, {
+      genomic: ['SNV', 'MNV'],
+      molecular: ['synonymous'],
+      functional: 'likely_preserved',
+    });
+  }
+  // The form is closed again: the arrow keys switch tabs.
+  await pressKey(input, '\x1b[D');
+  await rendered(instance);
+  assert.deepEqual(tabs, ['protein']);
+});
+
+test('the saved verdict shows on every tab and the page steps through the list', async context => {
+  const directory = await fixture(1);
+  context.after(() => rm(directory, {
+    recursive: true,
+    force: true,
+  }));
+  const steps: string[] = [];
+  let views = 0;
+  const {input, instance, frame} = screen(directory, () => undefined, undefined, {
+    initialTab: 'protein',
+    position: {
+      index: 1,
+      count: 2,
+      filter: 'filter-marker',
+    },
+    review: {
+      ratingSha256: 'current-rating',
+      latest: {
+        number: 1,
+        genes: new Map([[reviewGene.referenceId, {
+          verdict: 'needs_correction',
+          assessments: emptyAssessments,
+          note: 'saved-note-marker',
+          reviewer: 'reviewer-marker',
+          markedAt: '2026-12-15T10:00:00Z',
+          ratingSha256: 'earlier-rating',
+        }]]),
+      },
+    },
+    onPrevious: () => {
+      steps.push('previous');
+      return true;
+    },
+    onNext: () => {
+      steps.push('next');
+      return true;
+    },
+    onView: () => {
+      views += 1;
+    },
+  });
+  context.after(() => instance.unmount());
+  await waitFor(() => frame().includes('MAV*') && frame().includes('saved-note-marker'), 'the initial tab and the saved verdict are shown');
+  // The heading names the filter the position counts in.
+  assert.ok(frame().includes('filter-marker'), frame());
+  await pressKey(input, '\x1b[C');
+  await waitFor(() => frame().includes(reviewGene.transferMethod), 'the Gene tab is shown');
+  assert.ok(frame().includes('saved-note-marker'), frame());
+  await pressKey(input, 'v');
+  assert.equal(views, 1);
+  // The first listed gene has no previous one.
+  await pressKey(input, 'p');
+  assert.deepEqual(steps, []);
+  await pressKey(input, 'n');
+  await waitFor(() => steps.length === 1, 'the next gene is requested');
+  assert.deepEqual(steps, ['next']);
+});
+
+test('opening the mark form keeps the sequences in place in a full and a short terminal', async context => {
+  const directory = await fixture(1);
+  context.after(() => rm(directory, {
+    recursive: true,
+    force: true,
+  }));
+  const {input, output, instance, frame} = screen(directory, () => undefined, undefined, {
+    initialTab: 'protein',
+    review: {
+      ratingSha256: 'rating-marker',
+    },
+  });
+  context.after(() => instance.unmount());
+  for (const [columns, rows] of [[80, 50], [80, 30]]) {
+    output.columns = columns!;
+    output.rows = rows!;
+    output.emit('resize');
+    await rendered(instance);
+    await waitFor(() => frame().includes('MAV*'), 'the sequences are shown');
+    const lines = frame().split('\n');
+    const before = lines.findIndex(line => line.includes('MAV*'));
+    await pressKey(input, 'm');
+    await rendered(instance);
+    await pressKey(input, ' ');
+    await rendered(instance);
+    const editing = frame().split('\n');
+    assert.equal(editing.findIndex(line => line.includes('MAV*')), before, frame());
+    assert.ok(editing.length <= rows!, frame());
+    await pressKey(input, '\x1b');
+    await rendered(instance);
+  }
 });

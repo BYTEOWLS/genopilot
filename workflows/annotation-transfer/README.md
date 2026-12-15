@@ -112,6 +112,7 @@ Paths are inside the run directory.
 | `decisions/sequence-inspections/` | immutable user-confirmed target-contig choices, in JSON-compatible YAML |
 | `results/sequence-comparisons/` | explicitly requested transcript/copy/mode comparisons and checksummed provenance |
 | `results/sequence-inspections/` | separately requested same-coordinate genomic comparisons and their checksummed provenance |
+| `decisions/review-<n>.yaml` | Optional manual [review decisions](results.md#review-verdicts) with annotation verdicts, gene-level assessments and notes. These do not modify the transferred GFF3. |
 | `results/feature-transfer.tsv` | one row per selected reference feature and per target copy, with the reference feature's position, and each coding gene's protein category, LiftOn status, unresolved bases, and review reasons |
 | `results/target-unresolved.bed` | the target's intervals of bases that are not A, C, G, or T |
 | `results/metrics.json` | the transfer metrics and the counts of the protein rating, with their one-line definitions |

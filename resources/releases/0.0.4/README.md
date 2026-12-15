@@ -9,7 +9,7 @@ Download and inspect genomes from the catalog, transparently prepare VEuPathDB a
 - [x] [Genome sources: NCBI and VEuPathDB behind one interface](done_01_genome_sources.md).
 - [x] [Trustworthy annotation-transfer assessment](done_02_annotation_transfer_assessment.md).
 - [x] [Site-specific VEuPathDB annotation preparation](done_03_veupathdb_gff3_normalization.md).
-- [ ] [Annotation review marking](04_annotation_review_marking.md).
+- [x] [Annotation review marking](done_04_annotation_review_marking.md).
 - [x] [Annotation-transfer run comparison](done_05_transfer_run_comparison.md).
 - [ ] [Annotation-transfer gene comparison](06_transfer_gene_comparison.md).
 - [ ] [Review verdict adoption](07_review_verdict_adoption.md).
@@ -29,7 +29,7 @@ NCBI also exposes independently selectable protein FASTA, with verified protein-
 7. Deliver [annotation-transfer execution health, sequence-backed protein assessment, and explicit assessment-only refresh](done_02_annotation_transfer_assessment.md) in that task's delivery order.
 8. Deliver [site-specific VEuPathDB annotation preparation](done_03_veupathdb_gff3_normalization.md): targeted feature/biotype normalization, retained originals, transparent reporting, and fresh-run verification. No feature-types file integration or migration.
 9. Deliver the [annotation-transfer run comparison](done_05_transfer_run_comparison.md), then the [gene comparison](06_transfer_gene_comparison.md); both need task 02's assessment.
-10. Deliver [annotation review marking](04_annotation_review_marking.md) on the review list task 02 produces.
+10. Deliver [annotation review marking](done_04_annotation_review_marking.md) on the review list task 02 produces.
 11. Deliver [review verdict adoption](07_review_verdict_adoption.md) on marking and the gene comparison.
 12. Run final release verification before release preparation.
 

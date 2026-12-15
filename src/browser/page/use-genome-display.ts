@@ -58,6 +58,9 @@ export function useGenomeDisplay(
   const settingsRef = useRef(trackSettings);
   const [trackLabels, setTrackLabels] = useState(true);
   const [referenceDisplay, setReferenceDisplay] = useState({translated: false, reversed: false});
+  // Navigation reads the latest display between renders.
+  const referenceRef = useRef(referenceDisplay);
+  referenceRef.current = referenceDisplay;
   const colorScheme = useComputedColorScheme('light');
 
   useEffect(() => {
@@ -150,11 +153,19 @@ export function useGenomeDisplay(
     }
     sequence.frameTranslate = next.translated;
     sequence.reversed = next.reversed;
+    referenceRef.current = next;
     setReferenceDisplay(next);
     theme.current?.refresh();
   };
+  /** Shows the sequence on an item's strand, as the CLI shows the gene; the setting can switch it back. */
+  const followStrand = (strand: '+' | '-'): void => {
+    const reversed = strand === '-';
+    if (referenceRef.current.reversed !== reversed) {
+      changeReference({...referenceRef.current, reversed});
+    }
+  };
   return {textSize, textSizeRef, setTextSize, colorDiagnostics, colorDiagnosticsRef, setColorDiagnostics, target, setTarget, trackLabels, changeTrackLabels,
-    referenceDisplay, changeReference, colors, changeColors, mode: trackSettings.modes[target] ?? 'EXPANDED', changeMode,
+    referenceDisplay, changeReference, followStrand, colors, changeColors, mode: trackSettings.modes[target] ?? 'EXPANDED', changeMode,
     alignment: trackSettings.alignments[target] ?? defaultAlignmentDisplay, changeAlignment,
     hiddenTypes: trackSettings.hiddenTypes[target] ?? defaultHiddenTypes, changeHiddenTypes, annotationLoadOptions, applyTrack, reset};
 }

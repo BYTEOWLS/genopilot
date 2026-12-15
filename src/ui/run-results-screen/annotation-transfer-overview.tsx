@@ -54,7 +54,6 @@ export function AnnotationTransferOverview({result, configuration, outcome}: {
             ? <Text color="red">Assessment refresh incomplete; protein groups are unavailable until an explicit retry finishes.</Text>
             : <ProteinSummary proteins={proteins} />}
         </Box>
-        <Text>{String(proteins.ratedGenes)} reference coding genes assessed · primary copies only; additional copies are not rated.</Text>
         <Text>Predicted protein similarity is not biological validation. Needs review means automatically flagged, not human review progress.</Text>
       </Section>
     </Box>

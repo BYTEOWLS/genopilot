@@ -18,7 +18,7 @@ The decision and its evidence are recorded, and a curated GFF3 is written next t
 
 ## What the researcher checks
 
-The browser shows evidence only; the verdict is set in the CLI's review form, which the view follows. Per review reason, with what the [review view](../completed/annotation-review/concept.md#review-view) already offers:
+The browser shows evidence only; the verdict is set in the review panel of the CLI's Gene details, which the view follows. Per review reason, with what the [review view](../completed/annotation-review/concept.md#review-view) already offers:
 
 | Reason | What to look at | Points to |
 |---|---|---|
@@ -32,11 +32,11 @@ Clicking a model shows LiftOn's recorded `protein_identity`, `mutation`, and `st
 
 ## Verdicts
 
-Per gene on the review list, drafted and saved in the CLI's review form; the browser shows the evidence and the saved verdicts but drafts nothing ([deferred](#deferred)):
+Per gene on the review list, marked in the *Review* panel on every Gene details tab; the browser shows the evidence and the saved verdicts but drafts nothing ([deferred](#deferred)):
 
 | Verdict | Meaning | Note |
 |---|---|---|
-| confirmed | The transferred model stands; a disruption is real, for example a pseudogene in this strain. | required |
+| confirmed | The curator accepts the transferred model, without asserting function. | required |
 | rejected | A misplacement or an artifact of the data; the gene is left out of the reviewed GFF3. | required |
 | corrected | The gene is replaced by one of LiftOn's candidate models (see below). | optional |
 | needs correction | The model is wrong, and none of LiftOn's candidates fits. | optional |
@@ -45,7 +45,9 @@ A gene without a verdict stays as transferred and is reported as not reviewed. O
 
 For *needs correction*, the workflow's result help suggests external editors that read and write GFF3 with the genome, each linked to its website: [Artemis](https://www.sanger.ac.uk/tool/artemis/), [UGENE](https://ugene.net/), [Apollo](https://github.com/GMOD/Apollo3) (needs a server), and [Geneious Prime](https://www.geneious.com/) (commercial). Bringing the corrected gene back is the [deferred import](#deferred).
 
-The list can change after a decision was saved, such as when a new threshold rewrites `feature-transfer.tsv`. The review form starts from the latest decision against the current table: verdicts of genes still listed are kept, newly listed genes have none, and genes no longer listed are shown as such with their verdicts, never dropped silently. Saving keeps or removes each of them as the researcher chooses, and the review rules apply only what the saved decision holds, so a decision whose table checksum no longer matches is reported as made on an earlier rating.
+The list can change after a decision was saved, such as when a new threshold rewrites `feature-transfer.tsv`. Gene details reads the latest decision against the current table: verdicts of genes still listed are kept, newly listed genes have none, and genes no longer listed are shown as such with their verdicts, never dropped silently; such a gene can keep or lose its verdict but takes no new one. Each verdict records the checksum of the table it was marked on, so a verdict whose checksum no longer matches is reported as marked on an earlier rating.
+
+The required schema-1 `assessments` object holds unique `genomic` and `molecular` selections and one `functional` value. [Review verdicts](../../../workflows/annotation-transfer/results.md#review-verdicts) defines their meaning. New marks start with empty selections and not assessed. They never decide the annotation verdict or change the GFF3. Removing the mark removes its assessments.
 
 ## Choosing a candidate model
 
@@ -55,9 +57,9 @@ The reviewed GFF3 keeps the transferred gene's `ID` and the reference's attribut
 
 ## Saved decision and outputs
 
-A decision is saved as `decisions/review-<n>.yaml`, numbered from 1. Each one is complete, starting from the previous one in the review form, so the latest decision alone describes the review; earlier ones stay as history. It records, per gene, the verdict, the chosen candidate, the note, the reviewer, and the time, and it names the checksums of the raw LiftOn GFF3 and of the `feature-transfer.tsv` it was made on.
+Every saved mark writes the next complete decision, `decisions/review-<n>.yaml`, numbered from 1; earlier ones stay as history. Per gene it records the verdict, assessments, chosen candidate, note, reviewer, time, and the `feature-transfer.tsv` checksum it was marked on; the decision names the raw LiftOn GFF3 and `feature-transfer.tsv` checksums at saving.
 
-The independent support workflow writes the reviewed annotation, as it prepares [sequence comparisons](../completed/annotation-sequence-comparison/concept.md): saving a decision starts its support request, with its own events, logs, and provenance, and the transfer run never reruns. It writes:
+The independent support workflow writes the reviewed annotation, as it prepares [sequence comparisons](../completed/annotation-sequence-comparison/concept.md): since every mark saves a decision, the researcher requests the reviewed annotation of the latest decision explicitly, which starts its support request, with its own events, logs, and provenance; the transfer run never reruns. It writes:
 
 - `results/review/review-<n>/annotation.reviewed.gff3`: the transferred annotation with the verdicts applied: rejected genes left out, corrected genes replaced, and every reviewed gene marked with `genopilot_review=<verdict>`.
 - `results/review/review-<n>/review.tsv`: every gene on the review list with its reasons, verdict, chosen candidate, and note.
@@ -81,14 +83,13 @@ The same reference is often transferred onto several targets, and most genes are
 
 The decision extends the [review view](../completed/annotation-review/concept.md#review-view):
 
-- **`v` in the review form** opens the view at the form's selected gene, as `v` on the *Proteins* tab does. The result screen keys its genome session by its mode, so entering the form detaches the tab's navigation and `v` in the form reopens the view on the form's list. Keeping one session across both, so the browser follows the researcher from the tab into the form without a reopen, is a refinement for when the form is built.
+- **`v` on Gene details and the Proteins tab** opens the gene's target and reference views in two browser tabs, or only the reference for an untransferred gene. Both follow `n` and `p`; a saved mark updates their item cards.
 - **Reviewed track**: the reviewed annotation of the latest completed review run, `results/review/review-<n>/annotation.reviewed.gff3`, after the target view's tracks, hidden on opening and listed only once that run has finished. It is verified against `provenance/review/review-<n>.json`.
 - **Item card**: the latest saved verdict with its candidate and note, beside the gene's facts.
 
 ## Deferred
 
-- **Verdict actions in the browser**: *Confirm*, *Reject*, and *Needs correction* on the item, and *Use this model for the gene* on a candidate track, drafting into the review instead of the CLI form. This concept owns those actions and their verdict semantics; they wait for shared [decision-drafting infrastructure](../browser-view-follow-up/nice-to-have.md), which is held until researchers ask for it. When they come, the review draft moves from the review form into the result screen, which stays mounted while the view is open, as the [genome design](../completed/browser-view/genome.md#decision-drafting) describes for the cohort review.
-- **Linked reference view**: the reviewed gene in the reference genome with its source GFF3, opened from the item card or the gene detail. Take it up when looking the gene up by its reference position in the Reference view proves too slow, and design how one screen offers two views under the one `v` key.
+- **Verdict actions in the browser**: *Confirm*, *Reject*, and *Needs correction* on the item, and *Use this model for the gene* on a candidate track, drafting into the review instead of the Gene details panel. This concept owns those actions and their verdict semantics; they wait for shared [decision-drafting infrastructure](../browser-view-follow-up/nice-to-have.md), which is held until researchers ask for it. When they come, the review draft moves from the Gene details panel into the result screen, which stays mounted while the view is open, as the [genome design](../completed/browser-view/genome.md#decision-drafting) describes for the cohort review.
 - **Accepting a corrected model** for genes marked *needs correction*: the [JBrowse concept](../jbrowse-migration/concept.md#embedded-plugins-and-apollo-investigation) explores embedded Apollo drafts. This concept must define acceptance into the saved decision before editing ships: validate the replacement GFF3, record its checksum as `imported`, show the difference, and produce reviewed outputs through Snakemake. [External corrected-model import](../../later.md#corrected-gene-model-import) remains the fallback; the initial candidate-choice decision does not depend on Apollo.
 - **Typing a structure** in a CLI form, with CDS phases recalculated and validated: not planned; the import covers it.
 - **Read evidence** for a consensus target, through the consensus run's backbone view.

@@ -1,11 +1,24 @@
 import {randomBytes} from 'node:crypto';
 import {createServer, type ServerResponse} from 'node:http';
 import {open, readFile} from 'node:fs/promises';
-import type {BrowserState, BrowserView} from './contract.js';
+import type {BrowserState, BrowserView, GenomeItem} from './contract.js';
 import {FastaIndexes} from './fasta-index.js';
 import {prepareGenome, type BrowserResource} from './genomes.js';
 
 const csp = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
+
+/** The tab views open in by default; other tabs are named, such as `reference`. */
+export const mainChannel = 'main';
+
+/** What one browser tab shows and serves. */
+type Channel = {
+  state: BrowserState;
+  resources: Map<string, BrowserResource>;
+  fileResponses: Set<ServerResponse>;
+  preparation?: AbortController;
+  select?: (id: string) => void;
+  clients: Set<ServerResponse>;
+};
 
 export async function startBrowserServer({assets, onConnection = () => {}}: {
   assets: URL;
@@ -21,19 +34,30 @@ export async function startBrowserServer({assets, onConnection = () => {}}: {
       throw new Error(`Cannot read browser asset ${url.pathname}. Rebuild with pnpm build in a source checkout, or reinstall the package.`, {cause: error});
     }
   })));
-  let state: BrowserState = {navigationAvailable: false};
   const indexes = new FastaIndexes();
-  let resources = new Map<string, BrowserResource>();
-  const fileResponses = new Set<ServerResponse>();
-  let preparation: AbortController | undefined;
   let igvModule: Buffer | undefined;
-  let select: ((id: string) => void) | undefined;
-  const clients = new Set<ServerResponse>();
+  const channels = new Map<string, Channel>();
+  /** The channel of a tab, created when a view is first shown in it. */
+  const channelFor = (id: string): Channel => {
+    let channel = channels.get(id);
+    if (!channel) {
+      channel = {
+        state: {navigationAvailable: false},
+        resources: new Map(),
+        fileResponses: new Set(),
+        clients: new Set(),
+      };
+      channels.set(id, channel);
+    }
+    return channel;
+  };
+  channelFor(mainChannel);
+  const anyConnected = (): boolean => [...channels.values()].some(channel => channel.clients.size > 0);
   const token = randomBytes(32).toString('hex');
   let origin = '';
-  const broadcast = (): void => {
-    for (const client of clients) {
-      client.write(`data: ${JSON.stringify(state)}\n\n`);
+  const broadcast = (channel: Channel): void => {
+    for (const client of channel.clients) {
+      client.write(`data: ${JSON.stringify(channel.state)}\n\n`);
     }
   };
   const server = createServer(async (request, response) => {
@@ -57,7 +81,19 @@ export async function startBrowserServer({assets, onConnection = () => {}}: {
         send(403, 'Forbidden');
         return;
       }
-      const route = url.pathname.slice(prefix.length);
+      let route = url.pathname.slice(prefix.length);
+      // A tab other than the main one has its own path, so the page's relative requests stay in it.
+      let channel = channels.get(mainChannel)!;
+      const tab = /^tab-([a-z][a-z0-9-]*)\//.exec(route);
+      if (tab) {
+        const found = channels.get(tab[1]!);
+        if (!found) {
+          send(404, 'Not found');
+          return;
+        }
+        channel = found;
+        route = route.slice(tab[0].length);
+      }
       if (request.method === 'POST' && route === 'select-item') {
         if (request.headers.origin !== origin || request.headers['content-type'] !== 'application/json') {
           send(403, 'Forbidden');
@@ -81,18 +117,18 @@ export async function startBrowserServer({assets, onConnection = () => {}}: {
           return;
         }
         if (!body || typeof body !== 'object' || !('viewId' in body) || !('itemId' in body) ||
-            body.viewId !== state.view?.id || typeof body.itemId !== 'string' ||
-            !(state.view?.content.kind === 'document'
-              ? state.view.content.documents.some(document => document.id === body.itemId)
-              : state.view && 'items' in state.view && state.view.items?.entries.some(item => item.id === body.itemId))) {
+            body.viewId !== channel.state.view?.id || typeof body.itemId !== 'string' ||
+            !(channel.state.view?.content.kind === 'document'
+              ? channel.state.view.content.documents.some(document => document.id === body.itemId)
+              : channel.state.view && 'items' in channel.state.view && channel.state.view.items?.entries.some(item => item.id === body.itemId))) {
           send(400, 'Unknown view or item');
           return;
         }
-        if (!select) {
+        if (!channel.select) {
           send(409, 'The opening CLI list is not open');
           return;
         }
-        select(body.itemId);
+        channel.select(body.itemId);
         send(202, 'Selection requested');
         return;
       }
@@ -101,7 +137,7 @@ export async function startBrowserServer({assets, onConnection = () => {}}: {
         return;
       }
       if (route.startsWith('files/')) {
-        const resource = resources.get(route.slice(6));
+        const resource = channel.resources.get(route.slice(6));
         if (!resource) {
           send(404, 'Unknown or expired resource');
           return;
@@ -112,7 +148,7 @@ export async function startBrowserServer({assets, onConnection = () => {}}: {
           if (response.destroyed) {
             return;
           }
-          if (resources.get(route.slice(6)) !== resource) {
+          if (channel.resources.get(route.slice(6)) !== resource) {
             send(404, 'Expired resource');
             return;
           }
@@ -151,9 +187,9 @@ export async function startBrowserServer({assets, onConnection = () => {}}: {
             response.end(resource.bytes.subarray(start, end + 1));
           } else if (handle) {
             const stream = handle.createReadStream({start, end, autoClose: false});
-            fileResponses.add(response);
+            channel.fileResponses.add(response);
             response.once('close', () => {
-              fileResponses.delete(response);
+              channel.fileResponses.delete(response);
               stream.destroy();
             });
             await new Promise<void>((resolve, reject) => {
@@ -165,16 +201,16 @@ export async function startBrowserServer({assets, onConnection = () => {}}: {
         } finally {
           await handle?.close();
         }
-      } else if (route === 'igv.js' && state.view?.content.kind === 'genome' && igvModule) {
+      } else if (route === 'igv.js' && channel.state.view?.content.kind === 'genome' && igvModule) {
         send(200, igvModule, 'text/javascript; charset=utf-8');
       } else if (route === 'events') {
         response.writeHead(200, {'Content-Type': 'text/event-stream', Connection: 'keep-alive'});
-        clients.add(response);
+        channel.clients.add(response);
         onConnection(true);
-        response.write(`data: ${JSON.stringify(state)}\n\n`);
+        response.write(`data: ${JSON.stringify(channel.state)}\n\n`);
         request.on('close', () => {
-          clients.delete(response);
-          onConnection(clients.size > 0);
+          channel.clients.delete(response);
+          onConnection(anyConnected());
         });
       } else if (route === '') {
         send(200, pageAssets.get('index.html')!, 'text/html; charset=utf-8');
@@ -201,22 +237,31 @@ export async function startBrowserServer({assets, onConnection = () => {}}: {
   }
   origin = `http://127.0.0.1:${address.port}`;
   const heartbeat = setInterval(() => {
-    for (const client of clients) {
-      client.write(': heartbeat\n\n');
+    for (const channel of channels.values()) {
+      for (const client of channel.clients) {
+        client.write(': heartbeat\n\n');
+      }
     }
   }, 15000);
   heartbeat.unref();
   let closing: Promise<void> | undefined;
   return {
     url: `${origin}/${token}/`,
-    get connected() { return clients.size > 0; },
-    async show(view: BrowserView, onSelect?: (id: string) => void): Promise<void> {
+    /** The address of a tab: the main tab at the root, another under its own path. */
+    urlFor(channelId: string = mainChannel): string {
+      return channelId === mainChannel ? `${origin}/${token}/` : `${origin}/${token}/tab-${channelId}/`;
+    },
+    isConnected(channelId: string = mainChannel): boolean {
+      return (channels.get(channelId)?.clients.size ?? 0) > 0;
+    },
+    async show(view: BrowserView, onSelect?: (id: string) => void, channelId: string = mainChannel): Promise<void> {
       if (closing) {
         throw new Error('The browser server is closed.');
       }
-      preparation?.abort();
+      const channel = channelFor(channelId);
+      channel.preparation?.abort();
       const controller = new AbortController();
-      preparation = controller;
+      channel.preparation = controller;
       let next = view;
       let nextResources = new Map<string, BrowserResource>();
       if (view.content.kind === 'genome') {
@@ -234,42 +279,63 @@ export async function startBrowserServer({assets, onConnection = () => {}}: {
         nextResources = prepared.resources;
       }
       controller.signal.throwIfAborted();
-      for (const response of fileResponses) {
+      for (const response of channel.fileResponses) {
         response.destroy();
       }
-      resources = nextResources;
-      state = {view: next, navigationAvailable: onSelect !== undefined};
-      select = onSelect;
-      broadcast();
+      channel.resources = nextResources;
+      channel.state = {view: next, navigationAvailable: onSelect !== undefined};
+      channel.select = onSelect;
+      broadcast(channel);
     },
-    updateGenomeSelection(viewId: string, itemId: string, onSelect?: (id: string) => void): void {
-      const view = state.view;
-      if (view?.id !== viewId || view.content.kind !== 'genome' || !('items' in view) ||
+    updateGenomeSelection(viewId: string, itemId: string, onSelect?: (id: string) => void, channelId: string = mainChannel): void {
+      const channel = channels.get(channelId);
+      const view = channel?.state.view;
+      if (!channel || view?.id !== viewId || view.content.kind !== 'genome' || !('items' in view) ||
           !view.items?.entries.some(item => item.id === itemId)) {
         return;
       }
-      state = {view: {...view, selectedItemId: itemId}, navigationAvailable: onSelect !== undefined};
-      select = onSelect;
-      broadcast();
+      channel.state = {view: {...view, selectedItemId: itemId}, navigationAvailable: onSelect !== undefined};
+      channel.select = onSelect;
+      broadcast(channel);
     },
-    detach(): void {
-      preparation?.abort();
-      select = undefined;
-      state = {...state, navigationAvailable: false};
-      broadcast();
+    /** Replaces the details of shown items, such as a saved review verdict; positions stay. */
+    updateGenomeItemDetails(viewId: string, details: ReadonlyMap<string, GenomeItem['details']>, channelId: string = mainChannel): void {
+      const channel = channels.get(channelId);
+      const view = channel?.state.view;
+      if (!channel || view?.id !== viewId || view.content.kind !== 'genome' || !('items' in view) || !view.items) {
+        return;
+      }
+      const entries = view.items.entries.map(item => {
+        const next = details.get(item.id);
+        return next ? {...item, details: next} : item;
+      });
+      channel.state = {...channel.state, view: {...view, items: {...view.items, entries}}};
+      broadcast(channel);
+    },
+    detach(channelId: string = mainChannel): void {
+      const channel = channels.get(channelId);
+      if (!channel) {
+        return;
+      }
+      channel.preparation?.abort();
+      channel.select = undefined;
+      channel.state = {...channel.state, navigationAvailable: false};
+      broadcast(channel);
     },
     close(): Promise<void> {
       if (closing) {
         return closing;
       }
-      preparation?.abort();
-      resources.clear();
       indexes.clear();
       clearInterval(heartbeat);
-      for (const client of clients) {
-        client.end();
+      for (const channel of channels.values()) {
+        channel.preparation?.abort();
+        channel.resources.clear();
+        for (const client of channel.clients) {
+          client.end();
+        }
+        channel.clients.clear();
       }
-      clients.clear();
       server.closeIdleConnections();
       closing = new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
       server.closeAllConnections();

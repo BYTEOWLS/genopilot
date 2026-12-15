@@ -8,7 +8,8 @@ import type {Document, DocumentsLoader} from '../../docs/documents.js';
 import type {WorkflowManifest} from '../../workflows/manifest.js';
 import type {CompatibleAnnotationTransferResult} from '../../workflows/results.js';
 import type {ReviewGene} from '../../workflows/annotation-transfer/proteins.js';
-import {reviewItemId, transferReferenceView, transferReviewView, transferTargetView} from '../../workflows/annotation-transfer/views.js';
+import {reviewItemDetails, reviewItemId, transferReferenceReviewView, transferReferenceView, transferReviewView, transferTargetView} from '../../workflows/annotation-transfer/views.js';
+import type {GeneVerdict} from '../../workflows/annotation-transfer/review-decisions.js';
 import {sanitizeTerminalText} from '../sanitize.js';
 
 const choices = [
@@ -25,6 +26,8 @@ export type ReviewList = {
   listed: readonly ReviewGene[];
   selected?: ReviewGene;
   select: (referenceId: string) => void;
+  /** Saved verdicts by reference ID, for the item cards. */
+  verdicts?: ReadonlyMap<string, GeneVerdict>;
 };
 
 type Key = {upArrow: boolean; downArrow: boolean; return: boolean; escape: boolean};
@@ -60,13 +63,20 @@ export function useTransferGenomeViews({loaded, runDirectory, manifest, loadHelp
   const canView = !!loaded && !!browser?.browserAvailable && !genome.busy;
   const selectFromBrowser = (id: string): void => reviewRef.current.select(id);
 
-  // The Proteins view follows the tab's selection; the browser's previous and next move it back.
+  // The Proteins views follow the tab's selection; the browser's previous and next move it back. A
+  // tab without the gene, such as the target for an untransferred gene, keeps its last gene.
   useEffect(() => {
     const selected = review.selected;
-    if (opened.current === 'proteins' && selected?.target) {
+    if (opened.current === 'proteins' && selected) {
       genome.updateSelection(reviewItemId(selected), selectFromBrowser);
     }
   }, [review.selected]);
+  // A saved mark updates the item cards of the open Proteins views.
+  useEffect(() => {
+    if (opened.current === 'proteins' && review.verdicts) {
+      genome.updateItemDetails(new Map(review.listed.map(gene => [reviewItemId(gene), reviewItemDetails(gene, review.verdicts?.get(gene.referenceId))])));
+    }
+  }, [review.verdicts]);
   useEffect(() => {
     opened.current = undefined;
   }, [scope]);
@@ -74,27 +84,58 @@ export function useTransferGenomeViews({loaded, runDirectory, manifest, loadHelp
     setNotice(undefined);
   }, [review.selected, onProteinsTab]);
 
+  const viewContext = async (signal: AbortSignal) => {
+    const documents = await loadHelp();
+    signal.throwIfAborted();
+    const guide = documentView(manifest.id, documents, documents[0]?.id ?? '', browser!.application).content.documents[0];
+    return {runDirectory, configuration: loaded!.configuration, application: browser!.application,
+      workflow: {id: manifest.id, version: manifest.workflow_version, label: manifest.label}, guide, signal};
+  };
+
+  /** Opens the listed genes on one side: the target in the main browser tab, the reference in its own. */
+  const openReview = (side: 'target' | 'reference'): void => {
+    opened.current = 'proteins';
+    const {listed, verdicts} = review;
+    genome.open(async signal => {
+      const context = {...await viewContext(signal), genes: listed, verdicts};
+      const view = side === 'target' ? await transferReviewView(context) : await transferReferenceReviewView(context);
+      // Selected as it is now: the selection may have moved while the checksums were verified.
+      const current = reviewRef.current.selected;
+      return current && view.items?.entries.some(item => item.id === reviewItemId(current)) ? {...view, selectedItemId: reviewItemId(current)} : view;
+    }, selectFromBrowser, side === 'reference' ? 'reference' : undefined);
+  };
+
   const open = (index: number): void => {
     const selected = choices[index];
     if (!loaded || !browser || !selected || (selected.id === 'proteins' && !review.available)) {
       return;
     }
+    if (selected.id === 'proteins') {
+      openReview('target');
+      return;
+    }
     opened.current = selected.id;
-    const {listed, selected: gene} = review;
     genome.open(async signal => {
-      const documents = await loadHelp();
-      signal.throwIfAborted();
-      const guide = documentView(manifest.id, documents, documents[0]?.id ?? '', browser.application).content.documents[0];
-      const context = {runDirectory, configuration: loaded.configuration, application: browser.application,
-        workflow: {id: manifest.id, version: manifest.workflow_version, label: manifest.label}, guide, signal};
-      if (selected.id === 'proteins') {
-        const view = await transferReviewView({...context, genes: listed, selected: gene});
-        // The selection may have moved while the checksums were verified.
-        const current = reviewRef.current.selected;
-        return current?.target ? {...view, selectedItemId: reviewItemId(current)} : view;
-      }
+      const context = await viewContext(signal);
       return selected.id === 'target' ? transferTargetView(context) : transferReferenceView(context);
-    }, selected.id === 'proteins' ? selectFromBrowser : undefined);
+    });
+  };
+
+  /**
+   * Opens the selected gene in the browser, from the Proteins tab and Gene details: the target and
+   * the reference in separate tabs, or only the reference when the gene was not transferred.
+   */
+  const openGeneViews = (): void => {
+    genome.clearError();
+    setNotice(undefined);
+    if (!canView || !review.available || !review.selected) {
+      setNotice('No gene is selected.');
+      return;
+    }
+    if (review.selected.target) {
+      openReview('target');
+    }
+    openReview('reference');
   };
 
   /** Handles a key; false when it is the screen's to handle. */
@@ -115,11 +156,7 @@ export function useTransferGenomeViews({loaded, runDirectory, manifest, loadHelp
       setNotice(undefined);
       // On the Proteins tab `v` opens the selected gene's locus directly; the choice is for the other tabs.
       if (onProteinsTab) {
-        if (!review.selected?.target) {
-          setNotice(review.selected ? `${review.selected.referenceId} has no target locus to show: it was not transferred.` : 'No gene is selected.');
-        } else {
-          open(proteinsChoice);
-        }
+        openGeneViews();
       } else {
         setChoice(0);
       }
@@ -157,6 +194,12 @@ export function useTransferGenomeViews({loaded, runDirectory, manifest, loadHelp
   if (choice !== undefined) {
     shortcuts = ['↑/↓ — Select', 'Enter — Open view'];
   }
-  return {choosing: choice !== undefined, handleInput, status, choice: choiceElement, choiceRows: choice !== undefined ? choiceRows : 0, shortcuts,
+  let statusText: string | undefined;
+  if (genome.busy) {
+    statusText = 'Checking genome checksums…';
+  } else {
+    statusText = genome.error ?? notice;
+  }
+  return {choosing: choice !== undefined, handleInput, status, statusText, openGeneViews: canView && review.available ? openGeneViews : undefined, choice: choiceElement, choiceRows: choice !== undefined ? choiceRows : 0, shortcuts,
     back: choice !== undefined ? 'Cancel' : undefined};
 }

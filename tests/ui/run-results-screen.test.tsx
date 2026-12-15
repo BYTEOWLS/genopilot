@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {PassThrough, Writable} from 'node:stream';
+import {emptyAssessments} from '../../src/workflows/annotation-transfer/review-assessments.js';
+import type {readReviewState, saveGeneVerdict} from '../../src/workflows/annotation-transfer/review-decisions.js';
 import test from 'node:test';
 import {stripVTControlCharacters} from 'node:util';
 import React from 'react';
@@ -18,14 +20,14 @@ import {
 } from '../../src/workflows/results.js';
 import type {DocumentsLoader} from '../../src/docs/documents.js';
 import {parseMarkdown} from '../../src/docs/markdown.js';
-import type {ReviewGene} from '../../src/workflows/annotation-transfer/proteins.js';
+import {proteinFilters, type ReviewGene} from '../../src/workflows/annotation-transfer/proteins.js';
 import {genoPilotSummary} from '../../src/browser/contract.js';
 import {readRunCitation, type Document} from '../../src/docs/documents.js';
 import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {testMachine} from '../workflows/machine.js';
-import {pressKey, rendered, waitForOutput} from '../wait.js';
+import {pressKey, rendered, waitFor, waitForOutput} from '../wait.js';
 
 class TestInput extends PassThrough {
   readonly isTTY = true;
@@ -49,6 +51,7 @@ class TestOutput extends Writable {
 
 const ARROW_DOWN = '\x1b[B';
 const ARROW_UP = '\x1b[A';
+const ARROW_LEFT = '\x1b[D';
 const PAGE_DOWN = '\x1b[6~';
 const ESCAPE = '\x1b';
 const HELP = '?';
@@ -197,6 +200,8 @@ function renderScreen(
     formatDateTime?: (value: string) => string;
     loadHelp?: DocumentsLoader;
     readReviewGenes?: (options: {path: string; signal?: AbortSignal}) => Promise<ReviewGene[]>;
+    readReviewDecisions?: typeof readReviewState;
+    saveVerdict?: typeof saveGeneVerdict;
     readCitation?: (runDirectory: string) => Promise<Document | undefined>;
     executionOutcome?: WorkflowExecutionOutcome;
   } = {},
@@ -216,6 +221,8 @@ function renderScreen(
       formatDateTime={options.formatDateTime ?? (value => `formatted:${value}`)}
       loadHelp={options.loadHelp ?? helpDocuments}
       readReviewGenes={options.readReviewGenes}
+      readReviewDecisions={options.readReviewDecisions ?? (async () => ({ratingSha256: 'rating-sentinel'}))}
+      saveVerdict={options.saveVerdict}
       readCitation={options.readCitation ?? (async () => undefined)}
     />,
     {
@@ -824,6 +831,85 @@ test('the Proteins tab lists the genes in review order and opens and closes a ge
   }
 });
 
+test('Gene details steps through the listed genes, keeps its tab, and a saved mark shows in the list', async () => {
+  let reads = 0;
+  let helpReads = 0;
+  const saves: string[] = [];
+  const screen = renderScreen(compatibleResult(), {
+    loadHelp: () => {
+      helpReads += 1;
+      return helpDocuments();
+    },
+    inputActive: true,
+    readReviewGenes: async () => reviewGenes,
+    readReviewDecisions: async () => {
+      reads += 1;
+      if (saves.length === 0) {
+        return {
+          ratingSha256: 'rating-sentinel',
+        };
+      }
+      return {
+        ratingSha256: 'rating-sentinel',
+        latest: {
+          number: 1,
+          genes: new Map([['gene-frame', {
+            verdict: 'needs_correction',
+            assessments: emptyAssessments,
+            note: '',
+            reviewer: 'reviewer-sentinel',
+            markedAt: '2026-12-15T10:00:00Z',
+            ratingSha256: 'rating-sentinel',
+          }]]),
+        },
+      };
+    },
+    saveVerdict: async request => {
+      saves.push(`${request.referenceId}:${String(request.verdict)}`);
+    },
+  });
+  const geneRow = (frame: string): string | undefined => frame.split('\n').find(line => line.includes('gene-frame') && line.includes('60.00%'));
+  try {
+    const unmarked = geneRow(await proteinsTab(screen));
+    assert.ok(unmarked);
+    await pressKey(screen.input, ENTER);
+    await screen.settle();
+    assert.ok(screen.frame().includes('60.00%'), screen.frame());
+    await pressKey(screen.input, 'm');
+    await screen.settle();
+    assert.equal(helpReads, 1);
+    await pressKey(screen.input, ESCAPE);
+    await pressKey(screen.input, 'n');
+    await waitForOutput(() => screen.frame(), frame => frame.includes('97.00%'));
+    // The last listed gene has no next one.
+    await pressKey(screen.input, 'n');
+    await screen.settle();
+    assert.ok(screen.frame().includes('97.00%'), screen.frame());
+    // A sequence tab stays open when stepping back.
+    await pressKey(screen.input, TAB);
+    await waitForOutput(() => screen.frame(), frame => frame.includes('index.json'));
+    await pressKey(screen.input, 'p');
+    await waitForOutput(() => screen.frame(), frame => frame.includes('index.json') && frame.includes('gene-frame'));
+    // Mark the gene: ← wraps to the last verdict, which needs no note.
+    await pressKey(screen.input, 'm');
+    await pressKey(screen.input, ARROW_LEFT);
+    await pressKey(screen.input, '\x1b[A');
+    await pressKey(screen.input, ENTER);
+    await waitFor(() => saves.length === 1 && reads >= 2, 'the mark is saved and the verdicts read again');
+    assert.deepEqual(saves, ['gene-frame:needs_correction']);
+    assert.equal(helpReads, 1);
+    screen.output.clearOutput();
+    await pressKey(screen.input, ESCAPE);
+    await screen.settle();
+    // The reloaded verdict changes the gene's row.
+    const list = screen.frame();
+    const marked = geneRow(list);
+    assert.ok(marked && marked !== unmarked, list);
+  } finally {
+    screen.unmount();
+  }
+});
+
 test('the Proteins tab filters by review reason', async () => {
   const screen = renderScreen(compatibleResult(), {inputActive: true, readReviewGenes: async () => reviewGenes});
   try {
@@ -836,6 +922,28 @@ test('the Proteins tab filters by review reason', async () => {
     await screen.settle();
     const disrupted = screen.frame();
     assert.ok(disrupted.includes('gene-frame') && !disrupted.includes('gene-low'));
+  } finally {
+    screen.unmount();
+  }
+});
+
+test('the Proteins tab shows the genes with any problem by default and all genes on request', async () => {
+  const exact: ReviewGene = {
+    ...reviewGenes[0]!,
+    referenceId: 'gene-exact',
+    reasons: [],
+    matchGroup: 'exact_match',
+  };
+  const screen = renderScreen(compatibleResult(), {inputActive: true, readReviewGenes: async () => [...reviewGenes, exact]});
+  try {
+    const problems = await proteinsTab(screen);
+    assert.ok(problems.includes('gene-frame') && !problems.includes('gene-exact'));
+    // `all` is the last filter.
+    for (let step = 1; step < proteinFilters.length; step++) {
+      await pressKey(screen.input, 'f');
+      await screen.settle();
+    }
+    assert.ok(screen.frame().includes('gene-exact'));
   } finally {
     screen.unmount();
   }

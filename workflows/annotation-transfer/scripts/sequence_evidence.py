@@ -137,7 +137,7 @@ def extract(role: str, gff: Path, fasta: Path, output: Path, commands: list, run
 def translation_diagnostic(model: dict, cds: dict, protein: dict) -> dict:
     attrs = [model["attrs"], *model.get("ancestor_attrs", []), *(part["attrs"] for part in model["cds"])]
     unsupported = model.get("unsupported_contig", False) or any(a.get("transl_table", "1") != "1" or "transl_except" in a or "exception" in a for a in attrs)
-    sequence = cds.get("sequence", "")
+    sequence = cds.get("sequence", "").upper()
     first_phase = sorted(model["cds"], key=lambda part: part["start"], reverse=model["strand"] == "-")[0]["phase"] if model["cds"] else "not-applicable"
     return {
         "has_cds": bool(model["cds"]),

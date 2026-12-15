@@ -1,6 +1,6 @@
 import {existsSync} from 'node:fs';
 import {basename, join, relative, resolve} from 'node:path';
-import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {Alert} from '@inkjs/ui';
 import {Box, measureElement, Text, useInput, useWindowSize, type DOMElement} from 'ink';
 import type {WorkflowManifest} from '../../workflows/manifest.js';
@@ -66,8 +66,10 @@ import {AssessmentRefreshScreen, type AssessmentRefresh} from './assessment-refr
 import {supportsAssessmentRefresh} from '../../workflows/annotation-transfer/assessment-refresh.js';
 import {Gff3ReplaceScreen} from '../gff3-replace-screen/screen.js';
 import {useProteinReview} from './protein-review.js';
-import {GeneDetailsScreen} from './gene-details.js';
+import {GeneDetailsScreen, readGenePage, type GeneChrome, type GenePage, type GeneTab} from './gene-details.js';
+import {geneEvidenceReader} from '../../workflows/annotation-transfer/sequences.js';
 import {readReviewGenes as defaultReadReviewGenes} from '../../workflows/annotation-transfer/proteins.js';
+import {readReviewState as defaultReadReviewState, type saveGeneVerdict} from '../../workflows/annotation-transfer/review-decisions.js';
 import {cohortConsensusView, consensusIsolateView, consensusSitesView, siteItemId} from '../../workflows/reference-consensus/views.js';
 
 type ListKey = {upArrow: boolean; downArrow: boolean; pageUp: boolean; pageDown: boolean; return: boolean; escape: boolean};
@@ -146,7 +148,9 @@ export function RunResultsScreen({
   assessmentRefresh,
   readSites = readCohortSites,
   readReviewGenes = defaultReadReviewGenes,
-  loadHelp = () => loadResultHelp(manifest.id),
+  readReviewDecisions = defaultReadReviewState,
+  saveVerdict,
+  loadHelp: suppliedHelp,
   readCitation = readRunCitation,
 }: {
   runDirectory: string;
@@ -163,6 +167,9 @@ export function RunResultsScreen({
   readSites?: typeof readCohortSites;
   /** Reads the genes the annotation transfer listed for review. */
   readReviewGenes?: typeof defaultReadReviewGenes;
+  readReviewDecisions?: typeof defaultReadReviewState;
+  /** Saves a gene's mark; injected by tests. */
+  saveVerdict?: typeof saveGeneVerdict;
   /** The documents result help shows; the workflow's results page and the general run results. */
   loadHelp?: DocumentsLoader;
   /** Reads the run's citation, which the run writes when it finishes. */
@@ -171,6 +178,18 @@ export function RunResultsScreen({
   const {columns, rows} = useWindowSize();
   const contentRef = useRef<DOMElement>(null);
   const [contentHeight, setContentHeight] = useState(0);
+  // Gene details remounts on every step. Share the packaged guides for this results screen.
+  const loadHelp = useMemo<DocumentsLoader>(() => {
+    let pending: ReturnType<DocumentsLoader> | undefined;
+    const read = suppliedHelp ?? (() => loadResultHelp(manifest.id));
+    return () => {
+      pending ??= read().catch(error => {
+        pending = undefined;
+        throw error;
+      });
+      return pending;
+    };
+  }, [manifest.id, suppliedHelp]);
   const [view, setView] = useState<'results' | 'help'>('results');
   const [scrollOffsets, setScrollOffsets] = useState({results: 0});
   // Reloaded from disk after a cohort iteration ran from this screen.
@@ -258,11 +277,46 @@ export function RunResultsScreen({
   };
   const [annotationTab, setAnnotationTab] = useState<AnnotationTransferTabId>('overview');
   const proteinReview = useProteinReview({result: annotationTransfer, active: !!annotationTransfer && annotationTab === 'proteins',
-    readGenes: readReviewGenes});
+    runDirectory, readGenes: readReviewGenes, readReview: readReviewDecisions});
+  // One reader per run, so Gene details reads the large sequence index once.
+  const evidenceReader = useMemo(() => geneEvidenceReader(runDirectory), [runDirectory]);
+  // `n` and `p` read the next gene's page while the current one stays shown, then swap in one frame.
+  const [genePage, setGenePage] = useState<{referenceId: string; page: GenePage}>();
+  const stepping = useRef<object | undefined>(undefined);
+  const geneChrome = useRef<GeneChrome | undefined>(undefined);
+  const setGeneChrome = useCallback((chrome: GeneChrome): void => {
+    geneChrome.current = chrome;
+  }, []);
+  const stepGene = (step: -1 | 1): boolean => {
+    const next = proteinReview.adjacent(step);
+    if (!next) {
+      return false;
+    }
+    if (stepping.current) {
+      return true;
+    }
+    const token = {};
+    stepping.current = token;
+    void readGenePage(evidenceReader, runDirectory, next.referenceId, geneTab).then(page => {
+      // Leaving Gene details meanwhile cancels the step.
+      if (stepping.current !== token) {
+        return;
+      }
+      stepping.current = undefined;
+      setGenePage({
+        referenceId: next.referenceId,
+        page,
+      });
+      proteinReview.select(next.referenceId);
+    });
+    return true;
+  };
+  // Gene details keeps its tab when it steps to the previous or next gene.
+  const [geneTab, setGeneTab] = useState<GeneTab>('gene');
   const transferViews = useTransferGenomeViews({loaded: isAnnotationTransferResult(loaded) ? loaded : undefined, runDirectory,
     manifest, loadHelp, scope: JSON.stringify([inputActive, mode.kind, view, proteinReview.filter]),
     review: {available: proteinReview.state?.state === 'ready' && proteinReview.listed.length > 0, listed: proteinReview.listed,
-      selected: proteinReview.selected, select: proteinReview.select},
+      selected: proteinReview.selected, select: proteinReview.select, verdicts: proteinReview.verdicts},
     onProteinsTab: !!annotationTransfer && annotationTab === 'proteins', citation: citation ?? undefined});
   const finished = loaded.kind === 'compatible' &&
     (loaded.shell.runStatus === 'completed' || loaded.shell.runStatus === 'completed-with-warnings');
@@ -737,8 +791,28 @@ export function RunResultsScreen({
       runDirectory={runDirectory}
       gene={proteinReview.detail}
       inputActive={inputActive}
-      onBack={proteinReview.closeDetail}
+      onBack={() => {
+        stepping.current = undefined;
+        // A page read for a step is only for that step; reopening the gene reads it anew.
+        setGenePage(undefined);
+        setGeneTab('gene');
+        proteinReview.closeDetail();
+      }}
       loadHelp={loadHelp}
+      initialTab={geneTab}
+      onTabChange={setGeneTab}
+      position={proteinReview.position}
+      onPrevious={() => stepGene(-1)}
+      onNext={() => stepGene(1)}
+      review={proteinReview.review}
+      onReviewSaved={proteinReview.reloadReview}
+      saveVerdict={saveVerdict}
+      onView={transferViews.openGeneViews}
+      viewStatus={transferViews.statusText}
+      evidenceReader={evidenceReader}
+      initial={genePage?.referenceId === proteinReview.detail.referenceId ? genePage.page : undefined}
+      initialChrome={geneChrome.current}
+      onChrome={setGeneChrome}
     />;
   }
 

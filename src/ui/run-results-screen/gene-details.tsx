@@ -5,11 +5,11 @@ import {Alert, Spinner} from '@inkjs/ui';
 import {
   checkInspectionDryRun,
   prepareInspectionRun,
-  readGeneSequences,
-  readSequenceInspections,
-  readSequenceInventory,
+  geneEvidenceReader,
   saveSequenceInspection,
-  windowCoordinates,
+  type GeneEvidence,
+  type GeneEvidenceReader,
+  windowRange,
   type GeneSequenceEvidence,
   type SequenceComparison,
   type SequenceInspection,
@@ -21,6 +21,8 @@ import {executeSnakemakeRun} from '../../workflows/execution.js';
 import {readModelComparison, type ModelComparisonRequest} from '../../workflows/annotation-transfer/model-comparisons.js';
 import {prepareComparison} from '../../workflows/annotation-transfer/prepare-comparison.js';
 import {geneFacts, type ReviewGene} from '../../workflows/annotation-transfer/proteins.js';
+import type {ReviewState, saveGeneVerdict} from '../../workflows/annotation-transfer/review-decisions.js';
+import {useGeneReviewPanel} from './gene-review-panel.js';
 import type {DocumentsLoader} from '../../docs/documents.js';
 import {EditPage, Page} from '../components/page.js';
 import {Section} from '../components/section.js';
@@ -60,14 +62,9 @@ const baseColors: Record<string, string> = {
   T: 'red',
 };
 
-type ReadyEvidence = {
-  inventory: SequenceInventory;
-  gene: GeneSequenceEvidence;
-  inspections: SequenceInspection[];
-};
-type GeneTab = 'gene' | SequenceMode;
+export type GeneTab = 'gene' | SequenceMode;
 type View = 'options' | 'comparison' | 'contigs' | 'confirm' | 'inspections' | 'execute';
-type ActionId = 'previous' | 'next' | 'pairs' | 'contigs' | 'inspections' | 'model';
+type ActionId = 'previous' | 'next' | 'previous-gene' | 'next-gene' | 'pairs' | 'contigs' | 'inspections' | 'model';
 
 function sequenceDetailRows(comparison: SequenceComparison, mode: SequenceMode, reference?: TranslationDiagnostic, target?: TranslationDiagnostic): string[][] {
   const length = (role: 'reference' | 'target'): string => {
@@ -113,9 +110,40 @@ function SequenceRow({sequence, markers, protein, offset, terminalColumn, firstC
     const problem = markers[index] === '.' || (symbol === '*' && offset + index !== terminalColumn);
     const uncertain = markers[index] === ':';
     const start = startPresent && offset + index === firstColumn;
-    const color = problem && protein ? 'red' : symbol === '-' ? 'yellow' : protein ? (symbol === '*' ? 'yellow' : 'cyan') : baseColors[symbol] ?? 'magenta';
+    const color = problem && protein ? 'red' : symbol === '-' ? 'yellow' : protein ? (symbol === '*' ? 'yellow' : 'cyan') : baseColors[symbol.toUpperCase()] ?? 'magenta';
     return <Text key={index} color={color} bold={problem || symbol === '*' || symbol === '-'} underline={uncertain || start || problem}>{symbol}</Text>;
   })}</Text>;
+}
+
+/** The comparison's state as a short heading suffix; the `?` help explains it. */
+function sequencesState(comparison: SequenceComparison): string {
+  if (comparison.status === 'ready') {
+    return 'aligned';
+  }
+  if (comparison.status === 'pending') {
+    return 'aligning…';
+  }
+  const referenceMissing = comparison.reference.status !== 'ready';
+  const targetMissing = comparison.target.status !== 'ready';
+  if (referenceMissing !== targetMissing) {
+    return `not aligned, ${referenceMissing ? 'reference' : 'target'} missing`;
+  }
+  return 'not aligned';
+}
+
+/** Why a sequence is unavailable, once: each side's reason, else the comparison's own. */
+export function comparisonWarnings(comparison: SequenceComparison): string[] {
+  const sides = (['reference', 'target'] as const).flatMap(role => {
+    const side = comparison[role];
+    return side.status === 'ready' ? [] : [{
+      role,
+      reason: side.reason,
+    }];
+  });
+  if (sides.length > 0) {
+    return sides.map(({role, reason}) => sides.length > 1 ? `${role === 'reference' ? 'Reference' : 'Target'}: ${reason}` : reason);
+  }
+  return comparison.status === 'unavailable' ? [comparison.reason ?? 'Comparison unavailable.'] : [];
 }
 
 export function SequenceAlignmentWindow({comparison, mode, offset, width, referenceDiagnostic, targetDiagnostic, compact = false, loadingLabel, onFullHeight}: {
@@ -147,85 +175,218 @@ export function SequenceAlignmentWindow({comparison, mode, offset, width, refere
     return side.status === 'ready' ? side.sequence : '';
   };
   const markers = ready ? comparison.markers.slice(offset, offset + width) : '';
-  const coordinates = (role: 'reference' | 'target'): string => {
+  // Only genomic DNA lies on a contig and strand; CDS and protein positions count along the gene.
+  const genomic = mode === 'genomic';
+  const locationHeader = genomic ? ['Sequence', 'Chromosome / contig', 'Location', 'Window', 'Strand'] : ['Sequence', protein ? 'Residues' : 'CDS positions', 'Window'];
+  /** A sequence's place: its whole range as the browser writes a locus, and the shown window in reading order. */
+  const location = (role: 'reference' | 'target') => {
     const side = comparison[role];
-    if (side.status !== 'ready') {
-      return side.reason;
+    const label = role === 'reference' ? 'Reference' : 'Target';
+    const value = row(role);
+    const full = windowRange(value, side, 0, value.length, protein);
+    const shown = windowRange(value, side, offset, width, protein);
+    if (side.status !== 'ready' || !full) {
+      return {label};
     }
-    return `${side.seqid ? `${side.seqid} ` : ''}${windowCoordinates(row(role), side, offset, width, protein)}${side.step < 0 ? ' (−)' : ''}${side.clipped ? ' [clipped]' : ''}`;
+    const number = (position: number): string => position.toLocaleString('en-US');
+    return {
+      label,
+      contig: side.seqid ?? '—',
+      full: `${number(Math.min(full.first, full.last))}-${number(Math.max(full.first, full.last))}${side.clipped ? ' (clipped)' : ''}`,
+      shown: shown ? `${number(shown.first)} → ${number(shown.last)}` : '—',
+      // Named, not only a sign: a bare minus reads like the dash of an empty cell. A reverse-strand
+      // sequence reads as the gene does: reverse-complemented, from its highest position down.
+      strand: side.step < 0 ? 'reverse (−)' : 'forward (+)',
+    };
+  };
+  const locationRow = (role: 'reference' | 'target'): string[] => {
+    const {label, contig = '—', full = '—', shown = '—', strand = '—'} = location(role);
+    return genomic ? [label, contig, full, shown, strand] : [label, full, shown];
+  };
+  /** One line per sequence for a short terminal; the window comes first, so truncation drops the rest. */
+  const locationLine = (role: 'reference' | 'target'): string => {
+    const {label, contig, full, shown, strand} = location(role);
+    if (!full) {
+      return `${label.padEnd(10)}—`;
+    }
+    return `${label.padEnd(10)}${shown} of ${full}${genomic ? ` · ${strand} · ${contig}` : ''}`;
   };
   const sequence = (role: 'reference' | 'target'): React.JSX.Element => {
     const diagnostic = role === 'reference' ? referenceDiagnostic : targetDiagnostic;
     const value = row(role);
-    return <Text>{role === 'reference' ? 'Ref  ' : 'Tgt  '}{comparison[role].status === 'ready' ? <SequenceRow
+    return <Text wrap="truncate">{role === 'reference' ? 'Ref  ' : 'Tgt  '}{comparison[role].status === 'ready' ? <SequenceRow
       sequence={value.slice(offset, offset + width)}
       markers={markers}
       protein={protein}
       offset={offset}
-      firstColumn={ready ? value.search(/[A-Z]/) : 0}
+      firstColumn={ready ? value.search(/[A-Za-z]/) : 0}
       terminalColumn={diagnostic?.stop === 'present' ? value.replace(/-+$/, '').length - 1 : -1}
       startPresent={protein && diagnostic?.start === 'present'}
     /> : '—'}</Text>;
   };
   const columns = `${String(offset + 1)}–${String(Math.min(offset + width, comparison.markers.length))}/${String(comparison.markers.length)}`;
-  return <Box ref={windowRef} flexDirection="column"><Section title={ready ? 'Aligned sequences' : 'Sequences · unaligned'} marginTop={0}>
-    <Text wrap="truncate">Reference {sanitizeTerminalText(coordinates('reference'))}</Text>
-    <Text wrap="truncate">Target    {sanitizeTerminalText(coordinates('target'))}</Text>
-    {sequence('reference')}
-    {pending ? <Box height={1} paddingLeft={5} overflow="hidden">
-      <Spinner label={loadingLabel ?? 'Preparing comparison…'} />
-    </Box> : ready ? <Text>     {[...markers].map((mark, index) => <Text key={index} color={mark === '.' ? 'red' : mark === ':' ? 'yellow' : undefined} bold={mark === '.'}>{mark}</Text>)}</Text> : null}
-    {sequence('target')}
-    {comparison.status === 'unavailable' ? <Text wrap="truncate">{sanitizeTerminalText(comparison.reason ?? 'Comparison unavailable.')}</Text> : null}
-    <Text wrap="truncate">{ready ? compact ? `Columns ${columns}` : ' ' : 'Unaligned: positions are not paired; no differences inferred.'}</Text>
-    {!compact ? <Section title="Comparison details" marginTop={0}>
+  const gap = compact ? 0 : 1;
+  return <Box ref={windowRef} flexDirection="column" flexShrink={0}>
+    <Section title={`Sequences · ${sequencesState(comparison)}${compact && ready ? ` · columns ${columns}` : ''}`} marginTop={0}>
+      {/* A short terminal keeps the two location rows without the table's header. */}
+      {compact ? (['reference', 'target'] as const).map(role => <Text key={role} wrap="truncate">{sanitizeTerminalText(locationLine(role))}</Text>) : <Box marginTop={1} flexDirection="column">
+        <Table header={locationHeader} rows={[locationRow('reference'), locationRow('target')]} />
+      </Box>}
+      <Box marginTop={gap} flexDirection="column">
+        {sequence('reference')}
+        {pending ? <Box height={1} paddingLeft={5} overflow="hidden">
+          <Spinner label={loadingLabel ?? 'Preparing comparison…'} />
+        </Box> : ready ? <Text wrap="truncate">     {[...markers].map((mark, index) => <Text key={index} color={mark === '.' ? 'red' : mark === ':' ? 'yellow' : undefined} bold={mark === '.'}>{mark}</Text>)}</Text> : null}
+        {sequence('target')}
+      </Box>
+    </Section>
+    {!compact ? <Section title="Comparison details">
       <Table header={['Sequence', 'Reference', 'Target']} rows={sequenceDetailRows(comparison, mode, referenceDiagnostic, targetDiagnostic)} />
-      <Table header={['Comparison', 'Value']} rows={[
-        ['Length change', ready ? `${String((comparison.targetLength ?? 0) - (comparison.referenceLength ?? 0))} ${protein ? 'aa' : 'nt'}` : '—'],
-        ['Exact identity', ready ? formatPercent(comparison.identity ?? 0) : '—'],
-        ['Paired columns', ready ? formatPercent(comparison.pairedFraction ?? 0) : '—'],
-        ['Window columns', ready ? columns : '—'],
-      ]} />
-      <Text dimColor>? — Symbols and interpretation</Text>
+      <Box marginTop={1} flexDirection="column">
+        <Table header={['Comparison', 'Value']} rows={[
+          ['Length change', ready ? `${String((comparison.targetLength ?? 0) - (comparison.referenceLength ?? 0))} ${protein ? 'aa' : 'nt'}` : '—'],
+          ['Exact identity', ready ? formatPercent(comparison.identity ?? 0) : '—'],
+          ['Paired columns', ready ? formatPercent(comparison.pairedFraction ?? 0) : '—'],
+          ['Window columns', ready ? columns : '—'],
+        ]} />
+      </Box>
+      <Box marginTop={1}>
+        <Text>? — Symbols and interpretation</Text>
+      </Box>
     </Section> : null}
-  </Section></Box>;
+  </Box>;
+}
+
+export type GeneChrome = {
+  page: number;
+  surrounding: number;
+};
+
+/** A gene's evidence and its saved comparison on a tab, read before `n` or `p` shows the gene. */
+export type GenePage = {
+  evidence?: GeneEvidence;
+  request?: ModelComparisonRequest;
+};
+
+/**
+ * Reads what the gene's page shows first on `tab`, so stepping to it swaps the page in one frame.
+ * A part that cannot be read is left out; the page then reads it and reports the problem itself.
+ */
+export async function readGenePage(reader: GeneEvidenceReader, runDirectory: string, referenceId: string, tab: GeneTab,
+  readComparison: typeof readModelComparison = readModelComparison): Promise<GenePage> {
+  if (tab === 'gene') {
+    return {};
+  }
+  const evidence = await reader.read(referenceId).catch(() => undefined);
+  // A gene with several transcript/copy pairs opens on its pair chooser, without a comparison.
+  if (!evidence || evidence.gene.options.length !== 1 || evidence.gene.options[0]!.comparisons[tab].status !== 'pending') {
+    return {
+      evidence,
+    };
+  }
+  const request = await readComparison({
+    runDirectory,
+    referenceId,
+    optionIndex: 0,
+    mode: tab,
+  }).catch(() => undefined);
+  return {
+    evidence,
+    request,
+  };
 }
 
 /** Gene facts and saved sequence evidence share one page; Snakemake prepares comparisons. */
-export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, onBack, loadHelp, readComparison = readModelComparison, executeSupportRun = executeSnakemakeRun}: {
+export function GeneDetailsScreen({
+  runDirectory,
+  gene: reviewGene,
+  inputActive,
+  onBack,
+  loadHelp,
+  initialTab = 'gene',
+  onTabChange,
+  position,
+  onPrevious,
+  onNext,
+  review,
+  onReviewSaved,
+  saveVerdict,
+  onView,
+  viewStatus,
+  evidenceReader: sharedReader,
+  initial,
+  initialChrome,
+  onChrome,
+  readComparison = readModelComparison,
+  executeSupportRun = executeSnakemakeRun,
+}: {
   runDirectory: string;
   gene: ReviewGene;
   inputActive: boolean;
   onBack: () => void;
   loadHelp: DocumentsLoader;
+  /** The tab to open on, such as the one the previous gene was left on. */
+  initialTab?: GeneTab;
+  onTabChange?: (tab: GeneTab) => void;
+  /** The gene's place in the listed genes, from 1, and the filter that lists them, so `n`/`p` steps are clear. */
+  position?: {
+    index: number;
+    count: number;
+    filter: string;
+  };
+  /** Step to the previous or next listed gene; the parent shows that gene's page. */
+  onPrevious?: () => boolean;
+  onNext?: () => boolean;
+  review?: ReviewState | {error: string};
+  onReviewSaved?: () => void;
+  saveVerdict?: typeof saveGeneVerdict;
+  /** Opens the genome view at this gene. */
+  onView?: () => void;
+  /** The genome view's progress or problem, shown on the feedback row. */
+  viewStatus?: string;
+  /** The run's evidence reader, kept by the parent across genes; without it, the page reads its own. */
+  evidenceReader?: GeneEvidenceReader;
+  /** What `n` or `p` read before switching, so the page opens complete, in one frame. */
+  initial?: GenePage;
+  /** The rows the page's title, tabs, and shortcuts took for the previous gene, and the surrounding rows. */
+  initialChrome?: GeneChrome;
+  onChrome?: (chrome: GeneChrome) => void;
   readComparison?: typeof readModelComparison;
   executeSupportRun?: typeof executeSnakemakeRun;
 }): React.JSX.Element {
   const {columns, rows} = useWindowSize();
   const referenceId = reviewGene.referenceId;
+  const [ownReader] = useState(() => geneEvidenceReader(runDirectory));
+  const evidenceReader = sharedReader ?? ownReader;
+  // The review panel shows the verdict; the facts stay the gene's own.
   const facts = geneFacts(reviewGene);
   const geneContentRef = useRef<DOMElement>(null);
   const geneMetrics = useBoxMetrics(geneContentRef);
   const [geneScroll, setGeneScroll] = useState(0);
-  const [tab, setTab] = useState<GeneTab>('gene');
-  const [openedSequences, setOpenedSequences] = useState(false);
-  const [evidence, setEvidence] = useState<ReadyEvidence>();
+  const [tab, setTab] = useState<GeneTab>(initialTab);
+  const [openedSequences, setOpenedSequences] = useState(initialTab !== 'gene');
+  const [evidence, setEvidence] = useState(initial?.evidence);
   const [error, setError] = useState<string>();
-  const [view, setView] = useState<View>('options');
-  const [mode, setMode] = useState<SequenceMode>('protein');
+  const [view, setView] = useState<View>(() => evidence?.gene.options.length === 1 ? 'comparison' : 'options');
+  const [mode, setMode] = useState<SequenceMode>(initialTab === 'gene' ? 'protein' : initialTab);
   const [optionIndex, setOptionIndex] = useState(0);
   const [selection, setSelection] = useState(0);
   const [actionId, setActionId] = useState<ActionId>('previous');
-  const [chrome, setChrome] = useState({
+  // The previous gene's measured page frame, so the next one does not open on a guessed layout.
+  const [chrome, setChrome] = useState(initialChrome ?? {
     page: 12,
     surrounding: 0,
   });
   const measureChrome = useCallback((page: number, surrounding: number): void => {
+    onChrome?.({
+      page,
+      surrounding,
+    });
     setChrome(current => current.page === page && current.surrounding === surrounding ? current : {
       page,
       surrounding,
     });
-  }, []);
+  }, [onChrome]);
   const pageRows = Math.max(0, rows - chrome.surrounding);
   const [fullWindow, setFullWindow] = useState<{
     key: string;
@@ -237,7 +398,9 @@ export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, 
   const [targetContig, setTargetContig] = useState('');
   const [retryOf, setRetryOf] = useState<string>();
   const [inspection, setInspection] = useState<SequenceInspection>();
-  const [modelRequest, setModelRequest] = useState<ModelComparisonRequest>();
+  const [modelRequest, setModelRequest] = useState(initial?.request);
+  // The saved comparison `n` or `p` read is shown once, instead of being read again.
+  const givenRequest = useRef(initial?.request);
   const [readingRequest, setReadingRequest] = useState(false);
   const [reload, setReload] = useState(0);
   const [preparing, setPreparing] = useState(false);
@@ -264,47 +427,35 @@ export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, 
   }, []);
   useHomeSuspension(saving || preparing ? 'busy' : undefined);
   useEffect(() => {
-    if (!openedSequences) {
+    // A page opened by `n` or `p` comes with its evidence; a reload, such as a saved inspection, reads again.
+    if (!openedSequences || (initial?.evidence && reload === 0)) {
       return;
     }
-    const controller = new AbortController();
-    const load = async (): Promise<void> => {
-      try {
-        const inventory = await readSequenceInventory(runDirectory, controller.signal);
-        if (inventory.status !== 'ready') {
-          throw new Error(inventory.reason ?? 'Sequence evidence is unavailable.');
-        }
-        const path = inventory.genes.get(referenceId);
-        if (!path) {
-          throw new Error('No sequence evidence was recorded for this gene.');
-        }
-        const [gene, inspections] = await Promise.all([
-          readGeneSequences(path, controller.signal),
-          readSequenceInspections(runDirectory, referenceId, controller.signal),
-        ]);
-        controller.signal.throwIfAborted();
-        if (gene.referenceId !== referenceId) {
-          throw new Error('Sequence artifact belongs to a different reference gene.');
-        }
-        setEvidence({
-          inventory,
-          gene,
-          inspections,
-        });
-        setView(current => current === 'options' && gene.options.length === 1 ? 'comparison' : current);
-        setInspection(current => current ? inspections.find(item => item.id === current.id) ?? current : undefined);
-      } catch (failure) {
-        if (!controller.signal.aborted) {
-          setError(failure instanceof Error ? failure.message : String(failure));
-        }
+    let current = true;
+    evidenceReader.read(referenceId).then(loaded => {
+      if (!current) {
+        return;
       }
+      setEvidence(loaded);
+      setView(view => view === 'options' && loaded.gene.options.length === 1 ? 'comparison' : view);
+      setInspection(shown => shown ? loaded.inspections.find(item => item.id === shown.id) ?? shown : undefined);
+    }, (failure: unknown) => {
+      if (current) {
+        setError(failure instanceof Error ? failure.message : String(failure));
+      }
+    });
+    return () => {
+      current = false;
     };
-    void load();
-    return () => controller.abort();
-  }, [runDirectory, referenceId, reload, openedSequences]);
+  }, [evidenceReader, referenceId, reload, openedSequences]);
   const option = evidence?.gene.options[optionIndex];
   useEffect(() => {
     const controller = new AbortController();
+    const given = givenRequest.current;
+    givenRequest.current = undefined;
+    if (given && given.referenceId === referenceId && given.optionIndex === optionIndex && given.mode === mode) {
+      return () => controller.abort();
+    }
     setModelRequest(undefined);
     if (tab === 'gene' || view !== 'comparison' || !evidence || inspection || option?.comparisons[mode].status !== 'pending') {
       setReadingRequest(false);
@@ -373,7 +524,8 @@ export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, 
       done,
     };
   }, [tab, view, inspection, comparison, readingRequest, preparing, selectionKey, runDirectory, referenceId, optionIndex, mode, executeSupportRun]);
-  const width = Math.max(1, Math.min(120, columns - 12));
+  // The window takes the terminal's width beside the five-column row label, and grows with it.
+  const width = Math.max(1, columns - 8);
   const length = comparison?.status === 'ready' ? comparison.markers.length : Math.max(
     comparison?.reference.status === 'ready' ? comparison.reference.sequence.length : 0,
     comparison?.target.status === 'ready' ? comparison.target.sequence.length : 0,
@@ -425,6 +577,34 @@ export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, 
       }
     }
   };
+  const showTab = (next: GeneTab): void => {
+    setTab(next);
+    onTabChange?.(next);
+  };
+  const mainView = view === 'options' || view === 'comparison';
+  const panel = useGeneReviewPanel({
+    loadHelp,
+    runDirectory,
+    gene: reviewGene,
+    review,
+    inputActive: inputActive && !help && mainView,
+    width: columns,
+    compact: pageRows - chrome.page < 30,
+    onSaved: onReviewSaved,
+    saveVerdict,
+  });
+  const canPrevious = !!onPrevious && !!position && position.index > 1;
+  const canNext = !!onNext && !!position && position.index < position.count;
+  /** Steps to another listed gene after unfinished preparation is cancelled, as Esc does. */
+  const stepGene = async (move: (() => boolean) | undefined): Promise<void> => {
+    if (!move || leaving.current) {
+      return;
+    }
+    await stopPreparation();
+    if (!move()) {
+      leaving.current = false;
+    }
+  };
   const contigs = [...(evidence?.inventory.targetContigs ?? [])].sort((a, b) => Number(evidence?.gene.contigSuggestions.some(item => item.target === b.id)) - Number(evidence?.gene.contigSuggestions.some(item => item.target === a.id)));
   const actions: {
     id: ActionId;
@@ -454,6 +634,14 @@ export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, 
       id: 'model' as const,
       label: 'Return to transferred-model evidence',
     }] : []),
+    ...(canPrevious ? [{
+      id: 'previous-gene' as const,
+      label: 'Previous gene',
+    }] : []),
+    ...(canNext ? [{
+      id: 'next-gene' as const,
+      label: 'Next gene',
+    }] : []),
   ];
   const actionIndex = Math.max(0, actions.findIndex(item => item.id === actionId));
   const action = actions[actionIndex]!.id;
@@ -479,7 +667,7 @@ export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, 
           setView('confirm');
         } else {
           setInspection(selected);
-          setTab('genomic');
+          showTab('genomic');
           setMode('genomic');
           setOffset(0);
           setView(selected.state === 'ready' ? 'comparison' : 'execute');
@@ -490,6 +678,10 @@ export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, 
         setOffset(Math.max(0, shownOffset - width));
       } else if (action === 'next') {
         setOffset(Math.min(maximumOffset, shownOffset + width));
+      } else if (action === 'previous-gene') {
+        void stepGene(onPrevious);
+      } else if (action === 'next-gene') {
+        void stepGene(onNext);
       } else if (action === 'pairs') {
         setSelection(optionIndex);
         setView('options');
@@ -507,7 +699,10 @@ export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, 
   const bodyHeight = Math.max(0, pageRows - chrome.page);
   const feedbackHeight = Math.min(1, bodyHeight);
   const availableHeight = bodyHeight - feedbackHeight;
-  const maximumGeneScroll = Math.max(0, geneMetrics.height - availableHeight);
+  // The review panel sits at the bottom of every main view, so the content above it never moves.
+  const panelRows = mainView ? panel.restingHeight : 0;
+  const contentHeight = Math.max(0, availableHeight - panelRows);
+  const maximumGeneScroll = Math.max(0, geneMetrics.height - contentHeight);
   const shownGeneScroll = Math.min(geneScroll, maximumGeneScroll);
   useInput((input, key) => {
     if (saving || leaving.current) {
@@ -517,14 +712,22 @@ export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, 
       void back();
     } else if (input === '?') {
       setHelp(true);
+    } else if (mainView && input === 'm') {
+      panel.open();
+    } else if (mainView && input === 'n' && canNext) {
+      void stepGene(onNext);
+    } else if (mainView && input === 'p' && canPrevious) {
+      void stepGene(onPrevious);
+    } else if (mainView && input === 'v' && onView) {
+      onView();
     } else if (tab === 'gene' && (key.upArrow || key.downArrow || key.pageUp || key.pageDown)) {
-      const step = key.pageUp || key.pageDown ? Math.max(1, availableHeight) : 1;
+      const step = key.pageUp || key.pageDown ? Math.max(1, contentHeight) : 1;
       setGeneScroll(Math.max(0, Math.min(maximumGeneScroll, shownGeneScroll + (key.upArrow || key.pageUp ? -step : step))));
     } else if (tab !== 'gene' && key.return && (view === 'confirm' || (columns >= 32 && pageRows >= 18))) {
       activate();
     }
   }, {
-    isActive: inputActive && !help && (view !== 'execute' || preparing),
+    isActive: inputActive && !help && !panel.editing && (view !== 'execute' || preparing),
   });
   if (help) {
     return <MarkdownDocumentPage title="Gene details help" load={loadHelp} onClose={() => setHelp(false)} inputActive={inputActive} />;
@@ -544,7 +747,7 @@ export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, 
         },
       ]}
       onBack={() => {
-        setTab('genomic');
+        showTab('genomic');
         setMode('genomic');
         setOffset(0);
         setView('comparison');
@@ -558,7 +761,7 @@ export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, 
     />;
   }
   const title = 'Gene details';
-  const detail = referenceId;
+  const detail = position ? `${referenceId} · ${String(position.index)}/${String(position.count)} filtered for "${position.filter}"` : referenceId;
   if (view === 'confirm') {
     return <EditPage
       title={title}
@@ -586,9 +789,10 @@ export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, 
   const loading = preparing ? 'Preparing comparison…' : openedSequences && !evidence && !error ? 'Reading sequence evidence…' : readingRequest ? 'Reading saved comparison…' : undefined;
   const smallTerminal = columns < 32 || pageRows < 18;
   let content: React.ReactNode;
+  let footer: React.ReactNode = null;
   let inlineLoading = false;
   if (tab === 'gene') {
-    content = <Box height={availableHeight} overflow="hidden" flexDirection="column">
+    content = <Box height={contentHeight} overflow="hidden" flexDirection="column">
       <Box ref={geneContentRef} marginTop={-shownGeneScroll} flexDirection="column" flexShrink={0}>
         <Section title="Gene" marginTop={0}>
           <ParameterList rows={facts} inputActive={false} labelWidth={Math.min(parameterLabelWidth(facts), Math.max(1, Math.floor((columns - 4) * 0.6)))} />
@@ -607,7 +811,7 @@ export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, 
         selectedIndex={selection}
         onSelect={setSelection}
         active={active}
-        height={Math.max(4, availableHeight - 1)}
+        height={Math.max(4, contentHeight - 1)}
         noun="transcript/copy pairs"
       />
     </Section>;
@@ -639,23 +843,33 @@ export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, 
   } else {
     // Tables may wrap: retain their measured full height when switching to compact.
     const hasWindow = comparison !== undefined && !(inspection && mode !== 'genomic');
-    const windowRows = hasWindow ? 7 : 1;
-    const estimatedFullRows = hasWindow ? 17 + sequenceDetailRows(comparison, mode, inspection ? undefined : option?.diagnostics.reference, inspection ? undefined : option?.diagnostics.target).length : 1;
+    const windowRows = hasWindow ? 6 : 1;
+    const estimatedFullRows = hasWindow ? 23 + sequenceDetailRows(comparison, mode, inspection ? undefined : option?.diagnostics.reference, inspection ? undefined : option?.diagnostics.target).length : 1;
     const fullWindowRows = fullWindow?.key === windowKey ? fullWindow.height : estimatedFullRows;
     const fullRows = 2 + 1 + fullWindowRows + (error ? 1 : 0);
     const compactRows = 1 + windowRows + (error ? 1 : 0);
+    const warnings = hasWindow ? comparisonWarnings(comparison) : [];
+    // A warning alert has a border line above and below its text and a blank line before it.
+    const fullWarningRows = warnings.length > 0 ? 3 + warnings.length : 0;
+    const compactWarningRows = warnings.length;
     // Keep an action row, its position line, and the shared section heading visible.
-    const level = columns >= 72 && availableHeight >= fullRows + 4 ? 'full' : availableHeight >= compactRows + 4 ? 'compact' : 'minimal';
-    const detailRows = level === 'full' ? fullRows : level === 'compact' ? compactRows : Math.max(0, Math.min(3, availableHeight - 4));
+    let level: 'full' | 'compact' | 'minimal' = 'minimal';
+    if (columns >= 72 && contentHeight >= fullRows + fullWarningRows + 4) {
+      level = 'full';
+    } else if (contentHeight >= compactRows + compactWarningRows + 4) {
+      level = 'compact';
+    }
+    const warningRows = level === 'full' ? fullWarningRows : level === 'compact' ? compactWarningRows : 0;
+    const detailRows = level === 'full' ? fullRows : level === 'compact' ? compactRows : Math.max(0, Math.min(3, contentHeight - 4));
     const actionMargin = detailRows > 0 ? 1 : 0;
-    const actionHeight = Math.max(2, Math.min(actions.length + 1, availableHeight - detailRows - actionMargin - 1));
+    const actionHeight = Math.max(2, Math.min(actions.length + 1, contentHeight - detailRows - warningRows - actionMargin - 1));
     const showWindow = level !== 'minimal';
     inlineLoading = showWindow && hasWindow && comparison.status === 'pending';
     content = <>
       {detailRows >= 1 ? <Section title={`${option?.referenceTranscript || 'No reference transcript'} → ${option?.targetTranscript || 'No target transcript'} · copy ${String(option?.copyNumber ?? 0)}`} marginTop={0}>
-        {level === 'full' && detailRows >= 2 ? <Text wrap="truncate" dimColor={!inspection} color={inspection ? 'yellow' : undefined}>{inspection ? 'Unverified target location · same-coordinate inspection' : `Transcript ${String(option?.transcriptLengths.reference ?? '—')} → ${String(option?.transcriptLengths.target ?? '—')} nt · ${selectedRequest?.state === 'ready' ? 'saved' : 'transferred-model evidence'}`}</Text> : null}
+        {level === 'full' && detailRows >= 2 ? <Text wrap="truncate" color={inspection ? 'yellow' : undefined}>{inspection ? 'Unverified target location · same-coordinate inspection' : `Transcript ${String(option?.transcriptLengths.reference ?? '—')} → ${String(option?.transcriptLengths.target ?? '—')} nt · ${selectedRequest?.state === 'ready' ? 'saved' : 'transferred-model evidence'}`}</Text> : null}
       </Section> : null}
-      {showWindow ? <Box marginTop={level === 'full' ? 1 : 0} flexDirection="column">
+      {showWindow ? <Box marginTop={level === 'full' ? 1 : 0} flexDirection="column" flexShrink={0}>
         {inspection && mode !== 'genomic' ? <Text wrap="truncate">No target CDS/protein is established. Return to model evidence.</Text> : comparison ? <SequenceAlignmentWindow
           comparison={comparison}
           mode={mode}
@@ -669,18 +883,24 @@ export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, 
         /> : <Text wrap="truncate">{sanitizeTerminalText(inspection?.issue ?? 'Inspection pending; open saved inspections to prepare or retry.')}</Text>}
       </Box> : detailRows >= 3 ? <Text wrap="truncate">Enlarge the terminal for sequence rows; choices remain available.</Text> : null}
       {level !== 'minimal' && error ? <Text color="red" wrap="truncate">{sanitizeTerminalText(error)}</Text> : null}
-      <Section title="Actions" marginTop={actionMargin}>
-        <SelectableList
-          count={actions.length}
-          selectedIndex={actionIndex}
-          onSelect={index => setActionId(actions[index]!.id)}
-          renderItem={(index, selected) => <Text key={actions[index]!.id} wrap="truncate" color={selected ? 'cyan' : undefined}>{selected ? '› ' : '  '}{actions[index]!.label}</Text>}
-          active={active}
-          height={actionHeight}
-          noun="actions"
-        />
-      </Section>
+      {/* The warning sits above the review panel, so the sequences keep their place between genes. */}
+      <Box flexGrow={1} />
+      {level === 'full' && warnings.length > 0 ? <Box marginTop={1} height={fullWarningRows - 1} overflow="hidden" flexShrink={0}>
+        <Alert variant="warning">{sanitizeTerminalText(warnings.join('\n'))}</Alert>
+      </Box> : null}
+      {level === 'compact' ? warnings.map(warning => <Text key={warning} color="yellow" wrap="truncate">{sanitizeTerminalText(warning)}</Text>) : null}
     </>;
+    footer = <Section title="Actions">
+      <SelectableList
+        count={actions.length}
+        selectedIndex={actionIndex}
+        onSelect={index => setActionId(actions[index]!.id)}
+        renderItem={(index, selected) => <Text key={actions[index]!.id} wrap="truncate" color={selected ? 'cyan' : undefined}>{selected ? '› ' : '  '}{actions[index]!.label}</Text>}
+        active={active && !panel.editing}
+        height={actionHeight}
+        noun="actions"
+      />
+    </Section>;
   }
   return <Page
     title={title}
@@ -690,28 +910,36 @@ export function GeneDetailsScreen({runDirectory, gene: reviewGene, inputActive, 
       tabs={tabs}
       activeId={tab}
       onChange={next => {
-        setTab(next);
+        showTab(next);
         if (next !== 'gene') {
           setOpenedSequences(true);
           setMode(next);
           setOffset(0);
         }
       }}
-      inputActive={active}
+      inputActive={active && !panel.editing}
     /> : undefined}
-    shortcuts={[
-      (view === 'options' || view === 'comparison') && 'Tab/←/→ — Switch tab',
+    shortcuts={panel.editing ? panel.shortcuts : [
+      mainView && 'Tab/←/→ — Switch tab',
       tab === 'gene' && maximumGeneScroll > 0 && '↑/↓ — Scroll',
       tab === 'gene' && maximumGeneScroll > 0 && 'PageUp/PageDown — Page',
       tab !== 'gene' && !smallTerminal && 'Enter — Activate',
+      ...(mainView ? panel.shortcuts : []),
+      mainView && canPrevious && 'p — Previous gene',
+      mainView && canNext && 'n — Next gene',
+      mainView && onView && 'v — Genome view',
       '? — Help',
     ]}
-    back={view === 'options' || view === 'comparison' ? 'Protein list' : 'Comparison'}
+    back={panel.back ?? (mainView ? 'Protein list' : 'Comparison')}
   >
     <Box height={bodyHeight} overflow="hidden" flexDirection="column">
-      <Box height={availableHeight} overflow="hidden" flexDirection="column" flexShrink={0}>{content}</Box>
+      <Box height={availableHeight} overflow="hidden" flexDirection="column" flexShrink={0}>
+        <Box flexGrow={1} flexShrink={1} overflow="hidden" flexDirection="column">{content}</Box>
+        {mainView ? panel.element : null}
+        {footer}
+      </Box>
       <Box height={feedbackHeight} overflow="hidden" flexShrink={0}>
-        {loading && !inlineLoading ? <Spinner label={loading} /> : null}
+        {loading && !inlineLoading ? <Spinner label={loading} /> : viewStatus ? <Text color="yellow" wrap="truncate">{sanitizeTerminalText(viewStatus)}</Text> : null}
       </Box>
     </Box>
   </Page>;

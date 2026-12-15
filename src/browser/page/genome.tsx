@@ -574,6 +574,13 @@ export function GenomePanel({view, load = loadGenomeLibrary, select}: {view: Gen
       if (!current()) {
         return;
       }
+      // The preset shows bases around the item; highlight the item itself, so the wider locus is
+      // not mistaken for the item's own position. IGV regions start at 0.
+      if (selected.target.strand) {
+        display.followStrand(selected.target.strand);
+      }
+      instance.clearROIs();
+      instance.loadROI({name: selected.label, color: 'rgba(255, 193, 7, 0.18)', features: [{chr: selected.target.chrom, start: selected.target.start - 1, end: selected.target.end}]});
       const ordered = selected.target.tracks ?? view.content.tracks.map(track => ({id: track.id, shown: track.shown}));
       for (const [order, choice] of ordered.entries()) {
         if (!current()) {

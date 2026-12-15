@@ -4,7 +4,7 @@
 
 ## Depends on
 
-- Release 0.0.4: [gene comparison](../../releases/0.0.4/06_transfer_gene_comparison.md) for `compare_runs` patterns, [marking](../../releases/0.0.4/04_annotation_review_marking.md) for verdicts in `get_run` and the proposal format, and [adoption](../../releases/0.0.4/07_review_verdict_adoption.md) for recorded verdict origin.
+- Release 0.0.4: [gene comparison](../../releases/0.0.4/06_transfer_gene_comparison.md) for `compare_runs` patterns, [marking](../../releases/0.0.4/done_04_annotation_review_marking.md) for verdicts in `get_run` and the proposal format, and [adoption](../../releases/0.0.4/07_review_verdict_adoption.md) for recorded verdict origin.
 
 ## Work
 

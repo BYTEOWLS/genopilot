@@ -111,7 +111,7 @@ The view is useful on its own, and it is how the [decision's](../../annotation-r
 
 Verdicts are set in the CLI; verdict buttons in the browser are [deferred](../../annotation-review-decision/concept.md#deferred).
 
-The source annotation is in the reference genome's coordinates, so the transferred view cannot show it. The item card names the reference gene's ID and coordinates, to open in the Reference view. A linked reference view is [deferred](../../annotation-review-decision/concept.md#deferred).
+The source annotation is in the reference genome's coordinates, so the transferred view cannot show it. The item card names the reference gene's ID and coordinates, to open in the Reference view. Gene details opens a linked reference view beside it ([review view](../../annotation-review-decision/concept.md#review-view)).
 
 A consensus run's isolate reads are aligned to its backbone, not to the consensus, so they cannot be tracks here. Following a gene to its locus in the consensus run's backbone view is [later](../../../later.md#annotation-transfer-from-a-consensus-result).
 
@@ -137,7 +137,7 @@ Taken at the kickoff of steps 1–4 on two local runs: a transfer between strain
 - **No mutation class means unchanged.** LiftOn writes no `identical`: 7,360 coding genes had no class and identity 1.0.
 - **Unresolved bases are worth a reason.** On the consensus, 11 coding genes have unresolved bases in their CDS, and all 11 look changed.
 - **Track order and visibility follow the transfer target view**, which superseded this concept's earlier table; the unresolved-bases BED joins it and is shown.
-- **Reference context without a second genome**: the review view shows the Liftoff and miniprot annotations by default, `feature-transfer.tsv` records every feature's reference position (`reference_seqid`, `reference_start`, `reference_end`, `reference_strand`) for the gene detail and item card, and a click on a list marker shows the item's facts. A linked reference view stays [deferred](../../annotation-review-decision/concept.md#deferred).
+- **Reference context without a second genome**: the review view shows the Liftoff and miniprot annotations by default, `feature-transfer.tsv` records every feature's reference position (`reference_seqid`, `reference_start`, `reference_end`, `reference_strand`) for the gene detail and item card, and a click on a list marker shows the item's facts. Gene details opens a linked reference view beside it ([review view](../../annotation-review-decision/concept.md#review-view)).
 - **Track choices last across items**: in a review view, a track shown or hidden by the researcher keeps that choice on the next and previous item, in every workflow's review views.
 - **`v` opens the selected gene directly on the *Proteins* tab**, and offers *Proteins* as a third choice on the other tabs.
 

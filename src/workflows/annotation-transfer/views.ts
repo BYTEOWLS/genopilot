@@ -4,9 +4,10 @@ import {resolve} from 'node:path';
 import {inlineText} from '../../docs/markdown.js';
 import {verifyFileChecksum} from '../../browser/verified-file.js';
 import {recordedArtifacts, type RecordedArtifact} from '../artifact-index.js';
-import {runViewTitle, type BrowserDocument, type GenomeTrack, type GenomeView, type ViewProvenance} from '../../browser/contract.js';
+import {runViewTitle, type BrowserDocument, type GenomeItem, type GenomeTrack, type GenomeView, type ViewProvenance} from '../../browser/contract.js';
 import type {AnnotationTransferConfiguration} from './configuration.js';
 import {geneFacts, type ReviewGene} from './proteins.js';
+import type {GeneVerdict} from './review-decisions.js';
 
 /** The heading of the workflow's result-guide section. */
 export const transferGuideHeading = 'Transfer genome views';
@@ -115,32 +116,73 @@ export function reviewItemId(gene: ReviewGene): string {
   return gene.referenceId;
 }
 
+type ReviewViewContext = TransferViewContext & {
+  genes: readonly ReviewGene[];
+  /** Saved verdicts by reference ID, shown on each gene's item card. */
+  verdicts?: ReadonlyMap<string, GeneVerdict>;
+};
+
+/** The item card of a listed gene: its facts and its saved verdict. */
+export function reviewItemDetails(gene: ReviewGene, verdict?: GeneVerdict): GenomeItem['details'] {
+  return [{title: 'Gene', rows: geneFacts(gene, verdict).map(({label, value}) => ({label, value}))}];
+}
+
+const reviewPresets = [
+  {id: 'gene', label: 'Gene ± 500 bases', padding: 500, reads: false},
+  {id: 'region', label: 'Region ± 10,000 bases', padding: 10000, reads: false},
+];
+
+/** A side's view with the listed genes as its items at their positions on that side, in the CLI's order. */
+function reviewView(context: ReviewViewContext, side: GenomeView, sideName: string, genes: readonly ReviewGene[],
+  span: (gene: ReviewGene) => {seqid: string; start: number; end: number; strand: string}): GenomeView {
+  const listed = createHash('sha256').update(JSON.stringify(genes.map(reviewItemId))).digest('hex');
+  return {
+    ...side,
+    id: createHash('sha256').update(JSON.stringify([resolve(context.runDirectory), 'review', sideName, listed])).digest('hex'),
+    title: runViewTitle(context.workflow, context.configuration.run, `Proteins · ${sideName}`),
+    items: {name: 'Genes to review', itemName: 'gene', entries: genes.map(gene => {
+      const {seqid, start, end, strand} = span(gene);
+      const target: GenomeItem['target'] = {chrom: seqid, start, end};
+      if (strand === '+' || strand === '-') {
+        target.strand = strand;
+      }
+      return {
+        id: reviewItemId(gene),
+        label: gene.referenceId,
+        target,
+        details: reviewItemDetails(gene, context.verdicts?.get(gene.referenceId)),
+      };
+    })},
+    guide: guideSection(context.guide, proteinsGuideHeading),
+  };
+}
+
 /**
  * The target view with the genes listed for review as its items, in the CLI's order. An unmapped
  * gene has no target locus and is not an item; every track is the same for every gene.
  */
-export async function transferReviewView(context: TransferViewContext & {genes: readonly ReviewGene[]; selected?: ReviewGene}): Promise<GenomeView> {
+export async function transferReviewView(context: ReviewViewContext): Promise<GenomeView> {
   const target = await transferTargetView(context);
-  const items = context.genes.filter(gene => gene.target);
-  const listed = createHash('sha256').update(JSON.stringify(items.map(reviewItemId))).digest('hex');
+  const review = reviewView(context, target, inputName(context.configuration.inputs.target, 'Target'),
+    context.genes.filter(gene => gene.target), gene => gene.target!);
   return {
-    ...target,
-    id: createHash('sha256').update(JSON.stringify([resolve(context.runDirectory), 'review', listed])).digest('hex'),
-    title: runViewTitle(context.workflow, context.configuration.run, `Proteins · ${inputName(context.configuration.inputs.target, 'Target')}`),
-    items: {name: 'Genes to review', itemName: 'gene', entries: items.map(gene => ({
-      id: reviewItemId(gene),
-      label: gene.referenceId,
-      target: {chrom: gene.target!.seqid, start: gene.target!.start, end: gene.target!.end},
-      details: [{title: 'Gene', rows: geneFacts(gene).map(({label, value}) => ({label, value}))}],
-    }))},
-    ...(context.selected?.target ? {selectedItemId: reviewItemId(context.selected)} : {}),
-    guide: guideSection(context.guide, proteinsGuideHeading),
+    ...review,
     // The Liftoff and miniprot annotations bring the reference gene's structure and protein into the
     // target's coordinates, so a review shows them from the start; the general target view hides them.
     content: {...target.content, tracks: target.content.tracks.map(track =>
-      intermediates.some(intermediate => intermediate.id === track.id) && !track.problem ? {...track, shown: true} : track), presets: [
-      {id: 'gene', label: 'Gene', padding: 500, reads: false},
-      {id: 'region', label: 'Region', padding: 10000, reads: false},
-    ]},
+      intermediates.some(intermediate => intermediate.id === track.id) && !track.problem ? {...track, shown: true} : track), presets: reviewPresets},
+  };
+}
+
+/**
+ * The reference view with every listed gene as an item at its reference position, including genes
+ * that were not transferred, so Gene details can show the gene where it came from.
+ */
+export async function transferReferenceReviewView(context: ReviewViewContext): Promise<GenomeView> {
+  const reference = await transferReferenceView(context);
+  const review = reviewView(context, reference, inputName(context.configuration.inputs.reference, 'Reference'), context.genes, gene => gene.reference);
+  return {
+    ...review,
+    content: {...reference.content, presets: reviewPresets},
   };
 }

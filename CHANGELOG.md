@@ -25,6 +25,11 @@ All notable changes are documented here. Versions follow Semantic Versioning and
 - Validation lists every error and warning with its original line number; Help explains common warnings.
 - DNA and protein identity come unrounded from LiftOn's `score.txt`, so a 100% minimum lists every changed protein; the minimum accepts two decimal places.
 - Compare two or more runs: their inputs and result metrics side by side, with differences from a baseline. Export all rows as TSV and CSV, or highlighted rows as TSV, CSV, or Excel. Every assessment records its implementation checksums.
+- Mark listed genes *confirmed*, *rejected*, or *needs correction* on Gene details; verdicts show in the Proteins list and the browser. Record genomic variation, molecular consequences and predicted function separately from the verdict.
+- Gene details: `n`/`p` step through the list, and the sequence layout is clearer and uses the full terminal width.
+- `v` on a listed gene opens its target and reference views in two browser tabs, or only the reference for an untransferred gene.
+- The Proteins list opens on the genes with any problem; its filters and counts are a table, and *all coding genes* is one filter.
+- Gene details and the browser show a gene the same way: locations as `3,153,539-3,159,350`, the browser opens a reverse-strand gene reverse-complemented and highlights the gene, and soft-masked lowercase bases are kept.
 
 ### Annotation sequence comparisons
 

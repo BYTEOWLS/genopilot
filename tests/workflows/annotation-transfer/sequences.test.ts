@@ -5,13 +5,14 @@ import {join} from 'node:path';
 import test from 'node:test';
 import {
   checkInspectionDryRun,
+  geneEvidenceReader,
   parseSequenceComparison,
   prepareInspectionRun,
   readGeneSequences,
   readSequenceInspections,
   readSequenceInventory,
   saveSequenceInspection,
-  windowCoordinates,
+  windowRange,
 } from '../../../src/workflows/annotation-transfer/sequences.js';
 import {comparisonFixture, inspectionFixture, sequenceFixture} from './sequence-fixture.js';
 
@@ -31,7 +32,10 @@ test('loads indexed genes, transcript/copy evidence, diagnostics and genomic coo
   assert.equal(gene.options[0]?.transcriptLengths.reference, 180);
   const comparison = gene.options[0]!.comparisons.genomic;
   assert.equal(comparison.reference.status, 'ready');
-  assert.equal(windowCoordinates(comparison.alignedReference, comparison.reference, 0, 6), '5000–4995');
+  assert.deepEqual(windowRange(comparison.alignedReference, comparison.reference, 0, 6), {
+    first: 5000,
+    last: 4995,
+  });
 });
 
 test('projects alignment windows through gaps, reverse strands and stop markers', () => {
@@ -41,13 +45,47 @@ test('projects alignment windows through gaps, reverse strands and stop markers'
     start: 20,
     step: -1,
   };
-  assert.equal(windowCoordinates('A--CGT', reverse, 1, 2), '—');
-  assert.equal(windowCoordinates('A--CGT', reverse, 3, 3), '19–17');
-  assert.equal(windowCoordinates('M*A-*', {
+  // In reading order a reverse window starts at its highest position.
+  assert.deepEqual(windowRange('A--CGT', reverse, 3, 3), {
+    first: 19,
+    last: 17,
+  });
+  assert.equal(windowRange('A--CGT', reverse, 1, 2), undefined);
+  assert.deepEqual(windowRange('M*A-*', {
     ...reverse,
     start: 1,
     step: 1,
-  }, 2, 3, true), '2–2');
+  }, 2, 3, true), {
+    first: 2,
+    last: 2,
+  });
+});
+
+test('the evidence reader reads a gene with its inspections and reports a gene without evidence', async context => {
+  const directory = await mkdtemp(join(tmpdir(), 'sequence-reader-cache-'));
+  context.after(() => rm(directory, {
+    recursive: true,
+    force: true,
+  }));
+  await sequenceFixture(directory);
+  const reader = geneEvidenceReader(directory);
+  assert.equal((await reader.read('gene-marker')).gene.referenceId, 'gene-marker');
+  await assert.rejects(reader.read('gene-unknown'));
+  assert.equal((await reader.read('gene-marker')).gene.referenceId, 'gene-marker');
+});
+
+test('keeps soft-masked lowercase bases as saved', () => {
+  const fixture = comparisonFixture();
+  const masked = fixture.reference.sequence.toLowerCase();
+  const comparison = parseSequenceComparison({
+    ...fixture,
+    reference: {
+      ...fixture.reference,
+      sequence: masked,
+    },
+    aligned_reference: masked,
+  });
+  assert.equal(comparison.alignedReference, masked);
 });
 
 test('rejects malformed, inconsistent, and unsupported sequence evidence', async context => {

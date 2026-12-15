@@ -40,7 +40,7 @@ export function GenomeSettings({ready, opened, setOpened, referenceName, tracks,
         {display.target === 'reference' ? <>
           <label><input type="checkbox" checked={referenceDisplay.reversed} onChange={event => display.changeReference({...referenceDisplay, reversed: event.currentTarget.checked})} /> Reverse-complement sequence display</label>
           <label><input type="checkbox" checked={referenceDisplay.translated} onChange={event => display.changeReference({...referenceDisplay, translated: event.currentTarget.checked})} /> Show three-frame translation</label>
-          <Text size="xs" c="dimmed">Translation appears at close zoom using IGV’s standard genetic code. It is not a gene prediction or an organism-specific code selection. Reference orientation does not change annotation strand or genomic coordinates.</Text>
+          <Text size="xs" c="dimmed">Translation appears at close zoom using IGV’s standard genetic code. It is not a gene prediction or an organism-specific code selection. Reference orientation does not change annotation strand or genomic coordinates. A reverse-strand gene of a review opens reverse-complemented, as the CLI shows it; moving to another gene applies its strand again.</Text>
           <Button variant="default" onClick={() => display.changeReference({translated: false, reversed: false})}>Reset reference display</Button>
         </> : selected?.kind === 'alignment' ? <>
           {selected.problem ? <Text role="alert" size="sm">{selected.problem}</Text> : null}

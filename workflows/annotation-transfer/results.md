@@ -122,7 +122,7 @@ With different references, differences can also come from the reference assembly
 
 ## Proteins
 
-The summary step rates every coding gene's protein and lists the genes that need a closer look; the workflow's [README](README.md) explains why and how. The tab shows the rating's counts and all rated reference coding genes, including unchanged and untransferred genes, with review-reason filters; a warning replaces the list when the per-feature table is missing or cannot be read.
+The summary step rates every coding gene's protein and lists the genes that need a closer look; the workflow's [README](README.md) explains why and how. The tab shows the rating's counts and lists the genes with any problem; filters show one review reason or all rated coding genes, including unchanged and untransferred ones; a warning replaces the list when the per-feature table is missing or cannot be read.
 
 Assessments split rated genes into four disjoint groups, in the precedence order below. They add up to all rated genes; independent review reasons remain visible even when equality is unverified. Older assessments missing the required evidence are rejected rather than reinterpreted; refresh them explicitly from retained evidence.
 
@@ -133,16 +133,15 @@ Assessments split rated genes into four disjoint groups, in the precedence order
 | Exact match | No review reason, and every reference coding transcript has an identical supported primary-copy protein; no unmatched additional transcripts. Stop symbols are significant. |
 | Near match | Supported exports differ, without a review reason; LiftOn's identity is at or above the configured threshold. |
 
-Each count is followed by its share of the rated genes.
+Each group's count is followed by its share of the rated genes; the table ends with the rated genes and the minimum protein identity.
 
 | Item | Meaning |
 |---|---|
 | Coding genes rated | Every reference feature categorized by LiftOn as `coding` or explicitly typed `protein_coding_gene` in the reference GFF3, even if LiftOn calls it `other`: its primary target copy, or the gene itself when it was not placed. Additional copies and other non-coding features are not rated. |
 | Minimum protein identity | The run parameter: a gene whose protein identity lies below it is listed with the reason *below threshold*. |
-| Categories | The rated genes per protein category; each gene has exactly one. See *Protein categories* below. |
-| Showing | The review reason the list shows, and how many genes have each reason. Press `f` to show the genes with the next reason. One gene can have several reasons, so the reason counts can add up to more than the listed genes. |
+| Showing | The filters with their gene counts; `›` marks the one the list shows. The list opens on *any problem*: every gene with a review reason or unverified proteins. Press `f` for the next filter: one review reason, *unverified proteins*, or *all coding genes*. One gene can have several reasons, so the reason counts can add up to more than *any problem*. |
 
-The list puts the genes most likely to carry a real change first: those that are disrupted, lost, or unmapped and contain no unresolved base. The rest follow. Within each group the genes are ordered by protein identity, lowest first, with genes that have no protein at the top. Press Enter for a gene's detail: its reference and target IDs, its reference and target positions, reasons, category, protein identity, mutation classes, LiftOn status, transfer method, and the unresolved bases in its coding sequence.
+The list puts the genes most likely to carry a real change first: those that are disrupted, lost, or unmapped and contain no unresolved base. The rest follow. Within each group the genes are ordered by protein identity, lowest first, with genes that have no protein at the top. The *Verdict* column shows the saved verdict. Press Enter for a gene's detail: its reference and target IDs, its reference and target positions, reasons, category, protein identity, mutation classes, LiftOn status, transfer method, and the unresolved bases in its coding sequence. You mark the gene there.
 
 ### Protein categories
 
@@ -170,13 +169,76 @@ Sequence disagreement means LiftOn reported an unchanged protein but a supported
 
 The *Proteins genome review* section below explains how to check each reason in the browser.
 
+### Review verdicts
+
+Mark a listed gene on Gene details once you have checked it. Verdicts show in the list's *Verdict* column and on the gene's item card in the browser.
+
+| Verdict | Meaning | Note |
+|---|---|---|
+| confirmed | Accept the transferred model. This does not establish function. | required |
+| rejected | A misplacement or an artifact of the data, such as a break on an unresolved base. | required |
+| needs correction | The model is wrong. | optional |
+
+To correct a gene, use a GFF3 editor: [Artemis](https://www.sanger.ac.uk/tool/artemis/), [UGENE](https://ugene.net/), [Apollo](https://github.com/GMOD/Apollo3) (needs a server), or [Geneious Prime](https://www.geneious.com/) (commercial). GenoPilot cannot import the corrected gene yet.
+
+Each mark records three independent, gene-level assessments. They describe the whole gene, not individual events, transcripts, or copies. Nothing is inferred from the automated rating or the annotation verdict.
+
+**Genomic variation — what differs in the target DNA relative to the reference?** Select all that apply.
+
+| Genomic variation | Meaning |
+|---|---|
+| SNV | One base differs at the same position. |
+| MNV | Two or more adjacent bases are replaced together. |
+| Insertion | The target has extra DNA between matching flanks. |
+| Deletion | The target lacks DNA between matching flanks. |
+| Duplication | A segment occurs in an extra copy. |
+| Inversion | A segment is reverse-complemented; its flanks are not. |
+| Translocation | A segment has moved to a different genomic location. |
+| Other | The change is not listed. Describe it in the note. |
+| Uncertain | The type of DNA change is unclear. |
+
+**Molecular consequence — how does the change affect the transcript or predicted protein?** Select all that apply.
+
+| Molecular consequence | Meaning |
+|---|---|
+| Synonymous | Different codon, same amino acid. Not necessarily neutral. |
+| Missense | A codon change replaces one amino acid with another. |
+| Frameshift | The reading frame shifts, changing downstream codons. |
+| In-frame insertion | Amino acids are added; the downstream frame is unchanged. |
+| In-frame deletion | Amino acids are lost; the downstream frame is unchanged. |
+| Start lost | The original start codon no longer signals initiation. |
+| Stop gained | A new stop codon ends translation early. |
+| Stop lost | The original stop codon no longer ends translation. |
+| Splice-related | The change may affect how the transcript is spliced. |
+| Other | The consequence is not listed. Describe it in the note. |
+| Uncertain | The molecular consequence cannot be determined. |
+
+**Functional consequence — what do you predict about gene function?** Choose one. A prediction is not experimental confirmation.
+
+| Functional consequence | Meaning |
+|---|---|
+| Not assessed | You have not evaluated function. |
+| Likely preserved | The gene likely retains its usual function. |
+| Possibly altered | Function may differ, but how or how much is unclear. |
+| Predicted partial loss of function | Some activity is likely lost and some retained. |
+| Predicted loss of function | The gene is unlikely to retain its usual function. |
+| Uncertain | Evidence for function is insufficient or conflicting. |
+
+An empty selection means no finding recorded, not evidence of no change. Saving *none* removes the whole mark, including its assessments and note, from the latest decision. The raw GFF3 stays unchanged.
+
+Each saved mark writes a new complete decision, `decisions/review-<n>.yaml`; earlier ones stay unchanged. It records the checksums of the raw LiftOn GFF3 and of `results/feature-transfer.tsv`, and per verdict the note, the time, your user name on this computer, and the rating it was marked on.
+
+When the rating changes, verdicts stay: one marked on an earlier rating is flagged, a gene no longer listed can only keep or lose its verdict, and a newly listed gene has none. If the latest decision cannot be read, GenoPilot names the file and saves no mark until it is fixed.
+
 ### Gene details and sequence comparison
 
-On the Proteins list, press Enter to open Gene details. One shared tab bar contains Gene, Genomic DNA, CDS DNA, and Amino acids; Tab/←/→ switches between them. The initial Gene tab shows the gene's facts, with ↑/↓ and PageUp/PageDown scrolling on small terminals. Sequence tabs open a sole transcript/target-copy pair directly; multiple pairs use a chooser within the same page and retain a pair-switching action. Every recorded coding gene is accessible, including unchanged and untransferred genes. Missing or unmatched transcripts are explicit choices, not silently substituted isoforms. Transcripts without CDS stay selectable: their identity, available transcript export and length, and genomic comparison are retained. CDS/protein views explicitly report that the transcript has no annotated CDS; this is not reported as a missing transcript.
+On the Proteins list, press Enter to open Gene details. One shared tab bar contains Gene, Genomic DNA, CDS DNA, and Amino acids; Tab/←/→ switches between them. `n` and `p` open the next or previous gene of the list and keep the tab; the heading shows the gene's place in the list and the filter, such as `2/357 filtered for "any problem"`. `v` opens the gene in the browser: target and reference in two tabs that follow `n` and `p`, or only the reference when the gene was not transferred. The initial Gene tab shows the gene's facts, with ↑/↓ and PageUp/PageDown scrolling on small terminals. Sequence tabs open a sole transcript/target-copy pair directly; multiple pairs use a chooser within the same page and retain a pair-switching action. Every recorded coding gene is accessible, including unchanged and untransferred genes. Missing or unmatched transcripts are explicit choices, not silently substituted isoforms. Transcripts without CDS stay selectable: their identity, available transcript export and length, and genomic comparison are retained. CDS/protein views explicitly report that the transcript has no annotated CDS; this is not reported as a missing transcript.
 
-Sequence evidence is loaded only after opening a sequence tab; Gene facts remain available if it is missing. Extraction runs with the transfer, but alignments do not. Opening an unprepared selection automatically starts the separate support workflow for only this transcript/copy and sequence type. A bright spinner between Ref and Tgt indicates preparation; saved alignment markers replace it in the same row when finished. Sequence rows, tables, and actions stay in place, with “—” for alignment metrics until the result is verified. Loading/background feedback on other tabs or before sequences are available uses the reserved bottom row. There are no manual start controls or live logs on this page. The saved comparison appears automatically when finished. Commands, complete logs, and provenance remain attached to the request. A compatible saved result opens without another process. Until preparation finishes, reference/target rows are unaligned and do not imply paired positions or differences; both coordinate labels sit above them. Failed preparation is reported on the page without an automatic retry loop; reopening it permits a new linked attempt. Esc from a main tab returns directly to the protein list, cancelling unfinished preparation and waiting for cleanup first. The list retains its filter and selection. Genomic DNA includes introns; CDS is spliced. Select Previous/Next window with the usual list keys and activate with Enter. The two rows move together through saved global alignment columns; resizing changes the visible width. Switch back to Gene without interrupting background preparation. `?` opens help without losing the comparison selection. Layout budgets include wrapped shortcuts and the surrounding application banner/footer. Comparison details use tables: reference/target lengths and coding boundaries are separate from length change, exact identity, paired fraction, and window columns. Marker meanings are in `?` Help. Smaller views omit secondary tables while keeping the sequences and selected action visible; if controls cannot fit, enlarge the terminal. Stored evidence is never removed by resizing.
+The *Review* panel shows the saved mark on every tab. Press `m` and choose an annotation verdict with Space or ←/→. Tab or ↑/↓ moves between fields. On Genomic and Molecular, browse with ←/→ and toggle with Space. The checkbox refers to the current option; *Selected* lists all choices in that field. The line below explains the current option. On Functional, Space or ←/→ changes the selection. Enter a note if needed, then choose *Save mark*. Esc cancels; a failed save keeps your input.
 
-Coordinates are 1-based inclusive: genomic positions for genomic DNA, exported spliced positions for CDS, and residue positions for proteins. gffread removes the first CDS phase's incomplete leading codon bases from its CDS export; diagnostics retain the starting phase and both annotated CDS length (sum of segment lengths) and exported CDS length. Exported CDS coordinates start at 1 after that trimming. Gene-oriented negative strands show decreasing genomic coordinates. Gaps consume no position; protein stop markers are not residues and consume no residue position. A window containing only gaps/stops has no residue range.
+Sequence evidence is loaded only after opening a sequence tab; Gene facts remain available if it is missing. Extraction runs with the transfer, but alignments do not. Opening an unprepared selection automatically starts the separate support workflow for only this transcript/copy and sequence type. A bright spinner between Ref and Tgt indicates preparation; saved alignment markers replace it in the same row when finished. Sequence rows, tables, and actions stay in place, with “—” for alignment metrics until the result is verified. Loading/background feedback on other tabs or before sequences are available uses the reserved bottom row. There are no manual start controls or live logs on this page. The saved comparison appears automatically when finished. Commands, complete logs, and provenance remain attached to the request. A compatible saved result opens without another process. The heading says whether the sequences are aligned, aligning, or not aligned because one is missing. Unaligned rows do not imply paired positions or differences. A table above the rows gives each sequence's contig, its full location, the shown window, and the strand; the reason a sequence is missing appears once, above the Review panel. Failed preparation is reported on the page without an automatic retry loop; reopening it permits a new linked attempt. Esc from a main tab returns directly to the protein list, cancelling unfinished preparation and waiting for cleanup first; so do `n` and `p`. The list retains its filter and selection. Genomic DNA includes introns; CDS is spliced. Select Previous/Next window with the usual list keys and activate with Enter. The two rows move together through saved global alignment columns; the window fills the terminal width. Switch back to Gene without interrupting background preparation. `?` opens help without losing the comparison selection. Layout budgets include wrapped shortcuts and the surrounding application banner/footer. Comparison details use tables: reference/target lengths and coding boundaries are separate from length change, exact identity, paired fraction, and window columns. Marker meanings are in `?` Help. Smaller views omit secondary tables while keeping the sequences and selected action visible; if controls cannot fit, enlarge the terminal. Stored evidence is never removed by resizing.
+
+Coordinates are 1-based inclusive: genomic positions for genomic DNA, exported spliced positions for CDS, and residue positions for proteins. gffread removes the first CDS phase's incomplete leading codon bases from its CDS export; diagnostics retain the starting phase and both annotated CDS length (sum of segment lengths) and exported CDS length. Exported CDS coordinates start at 1 after that trimming. *Location* is written as in the browser, such as `3,153,539-3,159,350`, lowest position first. *Window* gives the shown rows' first and last position in reading order. A reverse-strand (−) sequence is shown as the gene reads: reverse-complemented, from its highest position down, so *Window* counts down. In the browser, left to right is always the forward strand. A reverse-strand gene therefore opens with the sequence reverse-complemented, showing the gene's own bases; read them right to left to match the CLI. *Settings* switches back to the forward strand. Bases keep the assembly's case, as in the browser: lowercase marks repeats (soft masking), not uncertainty, and compares equal to the same base in capitals. Gaps consume no position; protein stop markers are not residues and consume no residue position. A window containing only gaps/stops has no residue range.
 
 Lengths show reference → target and their difference, in nucleotides or amino acids. Protein length excludes stop markers. Spliced transcript lengths include UTRs when annotated. Exact identity is unambiguous exact matches divided by all alignment columns, including gaps and displayed stops. Paired fraction is columns occupied in both rows divided by all columns; it does not establish homology or biological correctness. Neither number replaces LiftOn's ratings.
 
@@ -304,14 +366,14 @@ A path marked *missing* does not exist in the run directory now.
 
 ## Proteins genome review
 
-On the Proteins tab, press `v` to open the selected gene's locus in the browser and walk the genes listed for review from there; on the other tabs, `v` offers *Proteins* next to *Target* and *Reference* and opens the view at the gene selected on the Proteins tab. The view is the target view (see *Target genome view* below) with the listed genes as its items, in the same order and with the same filter as the tab. Each item card shows the facts of the gene detail. The browser's previous and next move the selection on the Proteins tab too, and selecting another gene on the tab moves the browser. Choosing another filter closes the view; press `v` again to open it for the new list. An unmapped gene has no position on the target, so it is not an item, and `v` on it says so instead of opening the view.
+On the Proteins tab and on Gene details, press `v` to open the selected gene in the browser: target and reference in two tabs, or only the reference when the gene was not transferred. Walk the listed genes from there. On the other result tabs, `v` offers *Proteins* next to *Target* and *Reference*, which opens the target view at the gene selected on the Proteins tab. Both views list the genes as items, in the same order and with the same filter as the tab: the target view (see *Target genome view* below) at their target positions, the reference view at their reference positions. Each item card shows the gene's facts and saved verdict; marking updates it. The browser's previous and next move the selection on the Proteins tab too, and selecting another gene on the tab moves the browser. Choosing another filter closes the views; press `v` again to open them for the new list. An unmapped gene has no target position, so the target tab keeps its last gene.
 
-Two presets set the zoom:
+Two presets set the zoom. Both show bases around the gene, so the browser's location is wider than the gene's; the gene itself is highlighted.
 
 | Preset | Shows |
 |---|---|
-| Gene | The gene with about 500 bases on each side, so the neighbouring genes show whether the locus belongs to a gene family or a rearranged region. |
-| Region | About 10,000 bases around the gene, to see a cluster of listed genes or a gap. |
+| Gene ± 500 bases | The gene with 500 bases on each side, so the neighbouring genes show whether the locus belongs to a gene family or a rearranged region. |
+| Region ± 10,000 bases | 10,000 bases on each side of the gene, to see a cluster of listed genes or a gap. |
 
 The view has the target view's tracks, with two differences from the plain target view:
 
@@ -336,7 +398,7 @@ A gene's LiftOn status says how LiftOn built its model; it is not a review reaso
 
 Press `v` on the result page and choose *Target* or *Reference* to look at the transfer in the browser; *Proteins* opens the target view with the genes listed for review (see *Proteins genome review* above). Open this guide from the `?` help menu while a view is open. The views only show what the run produced; they change nothing.
 
-A gene lies at different coordinates in the reference and the target, because the assemblies differ in length and order. The two views therefore cannot be shown on top of each other; open the other view to compare, which replaces the current one. The assemblies and the reference and transferred annotations are checked against their recorded checksums before a view opens, and a view whose file changed is refused.
+A gene lies at different coordinates in the reference and the target, because the assemblies differ in length and order. The two views therefore cannot be shown on top of each other; open the other view to compare, which replaces the current one. `v` on a listed gene is the exception: it opens both, in separate browser tabs. The assemblies and the reference and transferred annotations are checked against their recorded checksums before a view opens, and a view whose file changed is refused.
 
 ## Reference genome view
 

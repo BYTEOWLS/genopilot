@@ -142,7 +142,7 @@ function side(value: unknown): SequenceSide {
   const sequence = string(data.sequence);
   const start = number(data.start);
   const step = number(data.step);
-  if (data.status !== 'ready' || !/^[A-Z*]+$/.test(sequence) || !Number.isSafeInteger(start) || start < 1 || ![1, -1].includes(step)) {
+  if (data.status !== 'ready' || !/^[A-Za-z*]+$/.test(sequence) || !Number.isSafeInteger(start) || start < 1 || ![1, -1].includes(step)) {
     throw new Error('Invalid sequence content or coordinates.');
   }
   return {
@@ -180,7 +180,7 @@ export function parseSequenceComparison(value: unknown): SequenceComparison {
   const identity = number(data.identity);
   const pairedFraction = number(data.paired_fraction);
   if (data.status !== 'ready' || reference.status !== 'ready' || target.status !== 'ready' ||
-    !/^[A-Z*\-]+$/.test(left) || !/^[A-Z*\-]+$/.test(right) || !/^[|:. ]+$/.test(markers) ||
+    !/^[A-Za-z*\-]+$/.test(left) || !/^[A-Za-z*\-]+$/.test(right) || !/^[|:. ]+$/.test(markers) ||
     left.length !== right.length || left.length !== markers.length ||
     left.replaceAll('-', '') !== reference.sequence || right.replaceAll('-', '') !== target.sequence ||
     identity < 0 || identity > 1 || pairedFraction < 0 || pairedFraction > 1) {
@@ -249,6 +249,45 @@ export async function readSequenceInventory(runDirectory: string, signal?: Abort
     }),
   };
 }
+/** A gene's saved sequence evidence with the run's inventory and the gene's saved inspections. */
+export type GeneEvidence = {
+  inventory: SequenceInventory;
+  gene: GeneSequenceEvidence;
+  inspections: SequenceInspection[];
+};
+
+/** Reads a run's gene evidence for Gene details, reading the run's large sequence index only once. */
+export function geneEvidenceReader(runDirectory: string) {
+  let inventory: Promise<SequenceInventory> | undefined;
+  return {
+    async read(referenceId: string): Promise<GeneEvidence> {
+      inventory ??= readSequenceInventory(runDirectory).catch(error => {
+        // A failed read is tried again next time.
+        inventory = undefined;
+        throw error;
+      });
+      const index = await inventory;
+      if (index.status !== 'ready') {
+        throw new Error(index.reason ?? 'Sequence evidence is unavailable.');
+      }
+      const path = index.genes.get(referenceId);
+      if (!path) {
+        throw new Error('No sequence evidence was recorded for this gene.');
+      }
+      const [gene, inspections] = await Promise.all([readGeneSequences(path), readSequenceInspections(runDirectory, referenceId)]);
+      if (gene.referenceId !== referenceId) {
+        throw new Error('Sequence artifact belongs to a different reference gene.');
+      }
+      return {
+        inventory: index,
+        gene,
+        inspections,
+      };
+    },
+  };
+}
+export type GeneEvidenceReader = ReturnType<typeof geneEvidenceReader>;
+
 export async function readGeneSequences(path: string, signal?: AbortSignal): Promise<GeneSequenceEvidence> {
   const data = object(await readJson(path, signal));
   return {
@@ -293,19 +332,29 @@ export async function readGeneSequences(path: string, signal?: AbortSignal): Pro
   };
 }
 
-/** A stop is a marker, not a residue; neither stops nor gaps consume protein coordinates. */
-export function windowCoordinates(row: string, side: SequenceSide, offset: number, width: number, protein = false): string {
+/**
+ * The first and last position of a window's rows, in reading order: a reverse-strand gene reads
+ * from its highest position down. A stop is a marker, not a residue; neither stops nor gaps consume
+ * protein coordinates. Undefined when the window holds no position.
+ */
+export function windowRange(row: string, side: SequenceSide, offset: number, width: number, protein = false): {
+  first: number;
+  last: number;
+} | undefined {
   if (side.status !== 'ready') {
-    return '—';
+    return undefined;
   }
   const consumes = (symbol: string): boolean => symbol !== '-' && (!protein || symbol !== '*');
   const before = [...row.slice(0, offset)].filter(consumes).length;
   const within = [...row.slice(offset, offset + width)].filter(consumes).length;
   if (within === 0) {
-    return '—';
+    return undefined;
   }
-  const start = side.start + before * side.step;
-  return `${String(start)}–${String(start + (within - 1) * side.step)}`;
+  const first = side.start + before * side.step;
+  return {
+    first,
+    last: first + (within - 1) * side.step,
+  };
 }
 
 export async function saveSequenceInspection({runDirectory, referenceId, targetContig, origin = 'user-selected', retryOf}: {

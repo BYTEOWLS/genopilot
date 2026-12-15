@@ -42,7 +42,7 @@ Everything deterministic and repeatable stays in GenoPilot, and works without an
 - **sequence evidence**: pinned pairwise alignments of reference and target genomic, CDS, and protein sequences, as the gene details show them ([sequence comparison](../completed/annotation-sequence-comparison/concept.md)), and a per-feature summary of their differences (number of events, largest gap, frame-shifting events, homopolymer context), documented in the workflow's `results.md`;
 - **run comparison**: what changed between runs, iterations, or reruns ([transfer run comparison](../../releases/0.0.4/done_05_transfer_run_comparison.md), [reruns](../reruns/concept.md));
 - **feature comparison**: per gene across runs of one reference, whether sequence and rating differ, grouped by pattern ([gene comparison](../../releases/0.0.4/06_transfer_gene_comparison.md));
-- **review verdicts** the researcher saved, and verdicts adopted for identical genes in another run ([marking](../../releases/0.0.4/04_annotation_review_marking.md), [adoption](../../releases/0.0.4/07_review_verdict_adoption.md));
+- **review verdicts** the researcher saved, and verdicts adopted for identical genes in another run ([marking](../../releases/0.0.4/done_04_annotation_review_marking.md), [adoption](../../releases/0.0.4/07_review_verdict_adoption.md));
 - **triage**: ordering warnings and unresolved loci by documented, visible criteria ([later.md](../../later.md#result-triage)). No hidden score decides what the researcher sees first.
 
 The assistant builds on these results and adds what needs judgement, outside knowledge, or a question no screen answers:

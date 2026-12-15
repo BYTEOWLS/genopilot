@@ -61,6 +61,8 @@ test('orders likely real changes first, then by identity, and filters by reason'
   try {
     const genes = await readReviewGenes({path});
     assert.deepEqual(filteredGenes(genes, 'all').map(gene => gene.referenceId), ['g-un', 'g-fs', 'g-n', 'g-low', 'g-ok']);
+    // Any problem leaves out only the exact and near matches.
+    assert.deepEqual(filteredGenes(genes, 'problems').map(gene => gene.referenceId), ['g-un', 'g-fs', 'g-n', 'g-low']);
     assert.deepEqual(filteredGenes(genes, 'below_threshold').map(gene => gene.referenceId), ['g-fs', 'g-n', 'g-low']);
     assert.deepEqual(filteredGenes(genes, 'unresolved_bases').map(gene => gene.referenceId), ['g-n']);
   } finally {

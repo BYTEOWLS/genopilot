@@ -9,7 +9,8 @@ DNA_SETS = {code: set(bases) for code, bases in {
     "S": "GC", "W": "AT", "K": "GT", "M": "AC", "B": "CGT",
     "D": "AGT", "H": "ACT", "V": "ACG", "N": "ACGT",
 }.items()}
-COMPLEMENT = str.maketrans("ACGTRYSWKMBDHVN", "TGCAYRSWMKVHDBN")
+# Lowercase (soft-masked) bases keep their case, as the assembly and the genome browser show them.
+COMPLEMENT = str.maketrans("ACGTRYSWKMBDHVNacgtryswkmbdhvn", "TGCAYRSWMKVHDBNtgcayrswmkvhdbn")
 
 
 def write_json(path: Path, value: object) -> None:
@@ -44,7 +45,7 @@ def read_fasta(path: Path) -> tuple[dict[str, str], list[dict]]:
             elif line.strip():
                 if current is None:
                     raise ValueError(f"sequence before FASTA header in {path}")
-                sequences[current].append(line.strip().upper())
+                sequences[current].append(line.strip())
     joined = {key: "".join(parts) for key, parts in sequences.items()}
     for contig in contigs:
         contig["length"] = len(joined[contig["id"]])
@@ -59,7 +60,7 @@ def genomic_sequence(genome: dict[str, str], span: dict) -> dict:
     if start < 1 or start > end:
         return {"status": "unavailable", "reason": "Requested interval is outside the contig."}
     bases = sequence[start - 1:end]
-    if any(base not in DNA_SETS for base in bases):
+    if any(base.upper() not in DNA_SETS for base in bases):
         return {"status": "unavailable", "reason": "Genomic interval contains unsupported symbols (for example literal assembly gaps); see the source FASTA."}
     if span["strand"] == "-":
         bases = bases.translate(COMPLEMENT)[::-1]
@@ -74,6 +75,6 @@ def genomic_sequence(genome: dict[str, str], span: dict) -> dict:
 def sequence_record(sequence: str | None) -> dict:
     if sequence is None or not sequence:
         return {"status": "unavailable", "reason": "No sequence was emitted for this transcript."}
-    if not re.fullmatch(r"[A-Z*]+", sequence):
+    if not re.fullmatch(r"[A-Za-z*]+", sequence):
         return {"status": "unavailable", "reason": "Extracted sequence contains unsupported symbols; see the exported FASTA."}
     return {"status": "ready", "sequence": sequence, "start": 1, "step": 1}

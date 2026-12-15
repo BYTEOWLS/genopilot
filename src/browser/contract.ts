@@ -65,7 +65,14 @@ export type GenomeTrack = {
   size?: number;
   problem?: string;
 };
-export type GenomeTarget = {chrom: string; start: number; end: number; tracks?: {id: string; shown: boolean; name?: string}[]};
+export type GenomeTarget = {
+  chrom: string;
+  start: number;
+  end: number;
+  /** The item's strand; a reverse-strand item opens with the sequence reverse-complemented. */
+  strand?: '+' | '-';
+  tracks?: {id: string; shown: boolean; name?: string}[];
+};
 export type GenomeItem = {
   id: string;
   label: string;

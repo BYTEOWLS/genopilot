@@ -161,6 +161,19 @@ class SequenceEvidenceTests(unittest.TestCase):
         result = alignment.compare(sequence.sequence_record("N"), sequence.sequence_record("N"), False, [], self.tools)
         self.assertEqual(result["identity"], 0)
 
+    def test_soft_masked_bases_keep_their_case_and_compare_as_capitals(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            fasta = Path(temp_dir) / "genome.fasta"
+            fasta.write_text(">c1\nACgtNN\n", encoding="utf-8")
+            genome, _ = sequence_io.read_fasta(fasta)
+        self.assertEqual(genome["c1"], "ACgtNN")
+        reverse = sequence_io.genomic_sequence(genome, {"seqid": "c1", "start": 1, "end": 4, "strand": "-"})
+        self.assertEqual(reverse["sequence"], "acGT")
+        self.assertEqual(alignment.symbol_relation("a", "A"), "|")
+        self.assertEqual(alignment.symbol_relation("n", "a"), ":")
+        result = alignment.compare(sequence.sequence_record("ACgt"), sequence.sequence_record("acGT"), False, [], self.tools)
+        self.assertEqual((result["aligned_reference"], result["aligned_target"], result["identity"]), ("ACgt", "acGT", 1))
+
     def test_limits_timeout_execution_error_and_corrupt_alignment_are_distinct(self):
         over_budget = isqrt(alignment.MAX_ALIGNMENT_CELLS) + 1
         left = sequence.sequence_record("A" * over_budget)

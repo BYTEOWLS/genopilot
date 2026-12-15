@@ -1,6 +1,8 @@
 import {createReadStream} from 'node:fs';
 import {createInterface} from 'node:readline';
 import {formatPercent} from '../../percent.js';
+import {assessmentFacts} from './review-assessments.js';
+import {verdictLabels, type GeneVerdict} from './review-decisions.js';
 
 /**
  * Reader of the genes listed for review for the Proteins tab of an annotation-transfer result.
@@ -14,8 +16,9 @@ export const proteinCategories = ['unmapped', 'lost', 'disrupted', 'inframe_inde
 export type ProteinCategory = typeof proteinCategories[number];
 export const reviewReasons = ['unmapped_or_lost', 'disrupted', 'below_threshold', 'unresolved_bases', 'sequence_disagreement'] as const;
 export type ReviewReason = typeof reviewReasons[number];
-export type ProteinFilter = 'all' | 'unverified' | ReviewReason;
-export const proteinFilters: readonly ProteinFilter[] = ['all', ...reviewReasons, 'unverified'];
+export type ProteinFilter = 'problems' | 'all' | 'unverified' | ReviewReason;
+/** The list's filters in the order `f` steps through them; the first, any problem, is the default. */
+export const proteinFilters: readonly ProteinFilter[] = ['problems', ...reviewReasons, 'unverified', 'all'];
 
 export type ReviewGene = {
   referenceId: string;
@@ -155,8 +158,19 @@ export function reviewOrder(genes: readonly ReviewGene[]): ReviewGene[] {
 }
 
 export function filteredGenes(genes: readonly ReviewGene[], filter: ProteinFilter): ReviewGene[] {
-  return reviewOrder(filter === 'all' ? genes : genes.filter(gene => filter === 'unverified'
-    ? gene.matchGroup === 'unverified' : gene.reasons.includes(filter)));
+  return reviewOrder(genes.filter(gene => {
+    if (filter === 'all') {
+      return true;
+    }
+    if (filter === 'problems') {
+      // A review reason or incomplete evidence: every gene outside the exact and near matches.
+      return gene.matchGroup === 'needs_review' || gene.matchGroup === 'unverified';
+    }
+    if (filter === 'unverified') {
+      return gene.matchGroup === 'unverified';
+    }
+    return gene.reasons.includes(filter);
+  }));
 }
 
 export const categoryLabels: Record<ProteinCategory, string> = {
@@ -176,8 +190,20 @@ export const reasonLabels: Record<ReviewReason, string> = {
   sequence_disagreement: 'sequence disagreement',
 };
 
+/** The strand named, not only as a sign: a bare minus reads like the dash of an empty value. */
+function strandText(strand: string): string {
+  if (strand === '+') {
+    return 'forward (+)';
+  }
+  if (strand === '-') {
+    return 'reverse (−)';
+  }
+  return `strand ${strand}`;
+}
+
 function position(span: {seqid: string; start: number; end: number; strand: string}): string {
-  return `${span.seqid}:${span.start.toLocaleString('en-US')}–${span.end.toLocaleString('en-US')} (${span.strand})`;
+  // The locus as the browser shows it, so it can be pasted into its location field.
+  return `${span.seqid}:${span.start.toLocaleString('en-US')}-${span.end.toLocaleString('en-US')} · ${strandText(span.strand)}`;
 }
 
 export function geneLocus(gene: ReviewGene): string {
@@ -189,8 +215,23 @@ export function identityText(gene: ReviewGene): string {
 }
 
 /** The facts of one listed gene, shown alike by the CLI's gene detail and the genome view's item card. */
-export function geneFacts(gene: ReviewGene): {id: string; label: string; value: string}[] {
+export function geneFacts(gene: ReviewGene, verdict?: GeneVerdict): {id: string; label: string; value: string}[] {
+  const review = [];
+  if (verdict) {
+    review.push({
+      id: 'review.verdict',
+      label: 'Annotation verdict',
+      value: verdictLabels[verdict.verdict],
+    });
+    review.push(...assessmentFacts(verdict.assessments));
+    review.push({
+      id: 'review.note',
+      label: 'Review note',
+      value: verdict.note || '—',
+    });
+  }
   return [
+    ...review,
     {id: 'protein.reference_id', label: 'Reference gene', value: gene.referenceId},
     {id: 'protein.reference_locus', label: 'Reference position', value: position(gene.reference)},
     {id: 'protein.target_id', label: 'Target gene', value: gene.target?.id ?? 'not transferred'},

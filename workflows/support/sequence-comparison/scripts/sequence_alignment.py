@@ -16,6 +16,8 @@ ALIGNMENT_TIMEOUT_SECONDS = 120
 
 
 def symbol_relation(left: str, right: str, protein: bool = False) -> str:
+    # Case marks soft-masked repeats, not a different base.
+    left, right = left.upper(), right.upper()
     if "-" in (left, right):
         return " "
     if not protein:
@@ -74,15 +76,16 @@ def compare(reference: dict, target: dict, protein: bool, commands: list, run=su
     left, right = reference["sequence"], target["sequence"]
     if len(left) > MAX_SEQUENCE_LENGTH or len(right) > MAX_SEQUENCE_LENGTH:
         return {**result, "status": "unavailable", "reason": "Sequence exceeds the saved alignment length limit."}
-    if left == right:
+    if left.upper() == right.upper():
         aligned = left, right
     elif len(left) * len(right) > MAX_ALIGNMENT_CELLS:
         return {**result, "status": "unavailable", "reason": "Pair exceeds the saved alignment cell budget."}
     else:
         with tempfile.TemporaryDirectory(prefix="genopilot-alignment-") as temporary:
             root = Path(temporary)
-            # The protein matrix lacks J/O/U. Score as X, then restore original symbols.
-            scoring = lambda value: re.sub("[JOU]", "X", value) if protein else value
+            # Score in capitals, and the protein matrix lacks J/O/U, so score them as X; the
+            # original symbols, lowercase included, are restored afterwards.
+            scoring = lambda value: re.sub("[JOU]", "X", value.upper()) if protein else value.upper()
             for name, sequence in (("reference", left), ("target", right)):
                 (root / f"{name}.fasta").write_text(f">{name}\n{scoring(sequence)}\n", encoding="utf-8")
             argv = [
